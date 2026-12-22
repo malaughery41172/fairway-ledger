@@ -27,6 +27,9 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .gmenu{position:fixed;top:calc(env(safe-area-inset-top,0px) + 44px);right:10px;z-index:40;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.2);min-width:230px;overflow:hidden}
 .wmodal{position:fixed;inset:0;z-index:45;background:rgba(10,25,15,.45);align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 12px) 8px calc(env(safe-area-inset-bottom,0px) + 12px)}
 .wbox{background:#fff;border-radius:14px;padding:12px;width:100%;max-width:560px;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px);overflow-y:auto}
+.ptiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ptile{border:2px solid var(--acc);background:var(--soft);border-radius:12px;padding:12px 8px;cursor:pointer;color:var(--ink);font-size:14px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.ptile .pi{font-size:28px}.ptile:disabled{opacity:.45}
 .gm{padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}.gm:last-child{border-bottom:0}.gm.on{background:var(--soft);font-weight:700}
 .tabs{display:grid;grid-template-columns:repeat(6,1fr);max-width:640px;margin:6px auto 0}
 .tabs button{background:none;border:0;color:#d7ecdd;padding:6px 0 8px;font-size:12px;border-bottom:3px solid transparent;cursor:pointer}
@@ -129,7 +132,7 @@ svg text{font-size:10px;fill:var(--mut)}
 <div id="toastHost"></div>
 <input type="file" id="importFile" accept=".json" style="display:none">
 <script>
-const BUILD = "v9 · 2026-12-21";
+const BUILD = "v10 · 2026-12-21";
 const KEY = "fairwayLedger.v1";
 const HOME_COURSES = /*COURSES*/[];
 
@@ -816,16 +819,22 @@ function pDraft(type){const d=S.ui.pdraft;if(!d[type])d[type]=type==="range"?{cl
 
 function renderPractice(){
   if(S.ui.pview)return renderPStats();
-  const a=pActive();if(a)return renderPSession(a);
-  let h=`<div class="card"><h2>Practice</h2><div class="mut">Track your practice sessions. Stats use your most recent shots (you pick how many), so they move as you improve.</div></div>`;
-  Object.entries(P_TYPES).forEach(([k,t])=>{const ss=S.practice.filter(p=>p.type===k);const n=ss.reduce((a,p)=>a+p.shots.length,0);
-    h+=`<div class="card"><div class="row"><span style="font-size:28px">${t.ic}</span><div class="sp"><b style="font-size:17px">${t.name}</b><div class="mut">${t.desc}</div></div></div>
-    <div class="row" style="margin-top:8px"><button class="btn pri" style="flex:1" onclick="startPractice('${k}')" ${k!=="putt"&&!S.bag.length?"disabled":""}>Start session</button><button class="btn" onclick="openPStats('${k}')" ${n?"":"disabled"}>📊 Stats${n?` (${n})`:""}</button></div>${k!=="putt"&&!S.bag.length?`<div class="mut" style="margin-top:4px">Add clubs on the Bag tab first.</div>`:""}</div>`});
-  const list=S.practice.slice().sort((a,b)=>b.created-a.created).slice(0,30);
+  const a=pActive();if(a&&!S.ui.phome)return renderPSession(a);
+  const noBag=!S.bag.length;
+  let h=`<div class="card"><div class="row"><h2 style="margin:0">Practice</h2><span class="sp"></span><span class="legend">build ${BUILD}</span></div>`;
+  if(a)h+=`<div class="focus" style="margin-top:8px"><div class="h"><span>${P_TYPES[a.type].ic} ${P_TYPES[a.type].name} in progress (${a.shots.length} shots)</span></div><div class="row" style="margin-top:6px"><button class="btn pri sm" onclick="S.ui.phome=false;save();render()">Resume</button><button class="btn sm" onclick="S.ui.phome=false;endPractice()">End it</button></div></div>`;
+  h+=`<div class="mut" style="margin:6px 0 8px">Tap to start a session:</div><div class="ptiles">`+Object.entries(P_TYPES).map(([k,t])=>{const dis=(k!=="putt"&&noBag)||!!a;return `<button class="ptile" ${dis?"disabled":""} onclick="startPractice('${k}')"><span class="pi">${t.ic}</span><b>${t.name}</b></button>`}).join("")+`</div>`;
+  if(noBag)h+=`<div class="mut" style="margin-top:6px">Add clubs on the Bag tab to use the range, chipping and on-course options.</div>`;
+  if(a)h+=`<div class="mut" style="margin-top:6px">Finish the session in progress before starting another.</div>`;
+  h+=`</div>`;
+  h+=`<div class="card"><h3 style="margin-top:0">What each one tracks</h3>`+Object.entries(P_TYPES).map(([k,t])=>{const n=S.practice.filter(p=>p.type===k).reduce((x,p)=>x+p.shots.length,0);
+    return `<div class="shot"><span style="font-size:22px">${t.ic}</span><div class="d"><b>${t.name}</b><div class="mut">${t.desc}</div></div><button class="btn sm" onclick="openPStats('${k}')" ${n?"":"disabled"}>📊${n?" "+n:""}</button></div>`}).join("")+`</div>`;
+  const list=S.practice.slice().sort((x,y)=>y.created-x.created).slice(0,30);
   if(list.length)h+=`<div class="card"><h3 style="margin-top:0">Recent sessions</h3>`+list.map(p=>`<div class="shot" style="cursor:pointer" onclick="openPStats('${p.type}','${p.id}')"><span style="font-size:20px">${P_TYPES[p.type].ic}</span><div class="d"><b>${P_TYPES[p.type].short}</b> <span class="mut">${p.date} · ${p.shots.length} shots</span></div><button class="x" onclick="event.stopPropagation();delPractice('${p.id}')">✕</button></div>`).join("")+`</div>`;
   return h;
 }
-function startPractice(type){if(pActive()){S.ui.pview=null;save();render();return}const p={id:uid("p"),type,date:todayStr(),created:Date.now(),status:"active",shots:[]};S.practice.push(p);S.ui.pActive=p.id;S.ui.pview=null;save();render();document.getElementById("appScroll").scrollTop=0}
+
+function startPractice(type){S.ui.phome=false;if(pActive()){S.ui.pview=null;save();render();return}const p={id:uid("p"),type,date:todayStr(),created:Date.now(),status:"active",shots:[]};S.practice.push(p);S.ui.pActive=p.id;S.ui.pview=null;save();render();document.getElementById("appScroll").scrollTop=0}
 function endPractice(){const p=pActive();if(!p)return;if(!p.shots.length){S.practice=S.practice.filter(x=>x.id!==p.id);S.ui.pActive=null;save();render();return}p.status="done";S.ui.pActive=null;S.ui.pview={type:p.type,sid:p.id};S.ui.pscope="session";save();render();document.getElementById("appScroll").scrollTop=0}
 function delPractice(id){if(!confirm("Delete this practice session and its shots?"))return;S.practice=S.practice.filter(p=>p.id!==id);if(S.ui.pActive===id)S.ui.pActive=null;if(S.ui.pview&&S.ui.pview.sid===id)S.ui.pview=null;save();render()}
 function openPStats(type,sid){S.ui.pview={type,sid:sid||null};S.ui.pscope=sid?"session":(S.ui.pwin||"100");save();render();document.getElementById("appScroll").scrollTop=0}
@@ -841,7 +850,7 @@ function pReady(type){const d=pDraft(type);if(type==="range")return d.club&&(d.d
 function pCheck(type){const b=document.getElementById("pSave");if(b)b.disabled=!pReady(type)}
 function renderPSession(p){
   const K=kindOf(p);const d=pDraft(K);const T=P_TYPES[p.type];const scr=p.type==="scramble";
-  let h=`<div class="card"><div class="row"><span style="font-size:24px">${T.ic}</span><div class="sp"><b>${T.name}</b><div class="mut">${p.date} · ${p.shots.length} shot${p.shots.length===1?"":"s"}</div></div><button class="btn sm" onclick="S.ui.pview={type:'${p.type}',sid:'${p.id}'};S.ui.pscope='session';save();render()">📊</button><button class="btn sm pri" onclick="endPractice()">End session</button></div></div><div class="card">`;
+  let h=`<div class="card"><div class="row"><span style="font-size:24px">${T.ic}</span><div class="sp"><b>${T.name}</b><div class="mut">${p.date} · ${p.shots.length} shot${p.shots.length===1?"":"s"}</div></div><button class="btn sm" onclick="S.ui.pview={type:'${p.type}',sid:'${p.id}'};S.ui.pscope='session';save();render()">📊</button><button class="btn sm pri" onclick="endPractice()">End session</button></div><a href="#" class="legend" onclick="S.ui.phome=true;save();render();return false">◀ Practice menu</a></div><div class="card">`;
   if(scr)h+=`<div class="seg" style="display:flex;margin-bottom:6px">${SCR_MODES.map(([k,l])=>`<button style="flex:1" class="${K===k?"on":""}" onclick="S.ui.scrMode='${k}';save();render()">${l}</button>`).join("")}</div><div class="legend" style="margin-bottom:4px">Log only your own shots. Nothing here counts toward a score or your handicap.</div>`;
   if(K==="range"){
     h+=`<label class="f">Club</label><div class="grid">`+S.bag.filter(c=>!isPutter(c)).map(c=>`<span class="chip ${d.club===c.id?"on":""}" onclick="pSet('range','club','${c.id}')">${esc(clubShort(c.name))}</span>`).join("")+`</div>`;
