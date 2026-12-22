@@ -132,7 +132,7 @@ svg text{font-size:10px;fill:var(--mut)}
 <div id="toastHost"></div>
 <input type="file" id="importFile" accept=".json" style="display:none">
 <script>
-const BUILD = "v10 · 2026-12-21";
+const BUILD = "v11 · 2026-12-21";
 const KEY = "fairwayLedger.v1";
 const HOME_COURSES = /*COURSES*/[];
 
@@ -823,8 +823,8 @@ function renderPractice(){
   const noBag=!S.bag.length;
   let h=`<div class="card"><div class="row"><h2 style="margin:0">Practice</h2><span class="sp"></span><span class="legend">build ${BUILD}</span></div>`;
   if(a)h+=`<div class="focus" style="margin-top:8px"><div class="h"><span>${P_TYPES[a.type].ic} ${P_TYPES[a.type].name} in progress (${a.shots.length} shots)</span></div><div class="row" style="margin-top:6px"><button class="btn pri sm" onclick="S.ui.phome=false;save();render()">Resume</button><button class="btn sm" onclick="S.ui.phome=false;endPractice()">End it</button></div></div>`;
-  h+=`<div class="mut" style="margin:6px 0 8px">Tap to start a session:</div><div class="ptiles">`+Object.entries(P_TYPES).map(([k,t])=>{const dis=(k!=="putt"&&noBag)||!!a;return `<button class="ptile" ${dis?"disabled":""} onclick="startPractice('${k}')"><span class="pi">${t.ic}</span><b>${t.name}</b></button>`}).join("")+`</div>`;
-  if(noBag)h+=`<div class="mut" style="margin-top:6px">Add clubs on the Bag tab to use the range, chipping and on-course options.</div>`;
+  h+=`<div class="mut" style="margin:6px 0 8px">Tap to start a session:</div><div class="ptiles">`+Object.entries(P_TYPES).map(([k,t])=>{const dis=!!a;return `<button class="ptile" ${dis?"disabled":""} onclick="startPractice('${k}')"><span class="pi">${t.ic}</span><b>${t.name}</b></button>`}).join("")+`</div>`;
+  if(noBag)h+=`<div class="focus" style="margin-top:8px"><p><b>Your bag on this device is empty.</b> Range, chipping and on-course sessions need your clubs. Add them on the Bag tab (or import a backup from your PC).</p><button class="btn pri sm" style="margin-top:6px" onclick="setTab('bag')">Set up my bag</button></div>`;
   if(a)h+=`<div class="mut" style="margin-top:6px">Finish the session in progress before starting another.</div>`;
   h+=`</div>`;
   h+=`<div class="card"><h3 style="margin-top:0">What each one tracks</h3>`+Object.entries(P_TYPES).map(([k,t])=>{const n=S.practice.filter(p=>p.type===k).reduce((x,p)=>x+p.shots.length,0);
@@ -834,7 +834,7 @@ function renderPractice(){
   return h;
 }
 
-function startPractice(type){S.ui.phome=false;if(pActive()){S.ui.pview=null;save();render();return}const p={id:uid("p"),type,date:todayStr(),created:Date.now(),status:"active",shots:[]};S.practice.push(p);S.ui.pActive=p.id;S.ui.pview=null;save();render();document.getElementById("appScroll").scrollTop=0}
+function startPractice(type){if(type!=="putt"&&!S.bag.length){setTab("bag");toast("Add your clubs first, then come back to Practice");return}S.ui.phome=false;if(pActive()){S.ui.pview=null;save();render();return}const p={id:uid("p"),type,date:todayStr(),created:Date.now(),status:"active",shots:[]};S.practice.push(p);S.ui.pActive=p.id;S.ui.pview=null;save();render();document.getElementById("appScroll").scrollTop=0}
 function endPractice(){const p=pActive();if(!p)return;if(!p.shots.length){S.practice=S.practice.filter(x=>x.id!==p.id);S.ui.pActive=null;save();render();return}p.status="done";S.ui.pActive=null;S.ui.pview={type:p.type,sid:p.id};S.ui.pscope="session";save();render();document.getElementById("appScroll").scrollTop=0}
 function delPractice(id){if(!confirm("Delete this practice session and its shots?"))return;S.practice=S.practice.filter(p=>p.id!==id);if(S.ui.pActive===id)S.ui.pActive=null;if(S.ui.pview&&S.ui.pview.sid===id)S.ui.pview=null;save();render()}
 function openPStats(type,sid){S.ui.pview={type,sid:sid||null};S.ui.pscope=sid?"session":(S.ui.pwin||"100");save();render();document.getElementById("appScroll").scrollTop=0}
