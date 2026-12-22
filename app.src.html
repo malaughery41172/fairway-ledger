@@ -23,7 +23,7 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .build{font-size:11px;opacity:.75;margin-right:8px}
 .updbtn{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;cursor:pointer}
 @media (max-width:420px){.build{display:none}}
-.tabs{display:grid;grid-template-columns:repeat(5,1fr);max-width:640px;margin:6px auto 0}
+.tabs{display:grid;grid-template-columns:repeat(6,1fr);max-width:640px;margin:6px auto 0}
 .tabs button{background:none;border:0;color:#d7ecdd;padding:6px 0 8px;font-size:12px;border-bottom:3px solid transparent;cursor:pointer}
 .tabs button .ic{display:block;font-size:20px;line-height:1.1}
 .tabs button.on{color:#fff;border-bottom-color:#fff;font-weight:600}
@@ -122,12 +122,12 @@ svg text{font-size:10px;fill:var(--mut)}
 <div id="toastHost"></div>
 <input type="file" id="importFile" accept=".json" style="display:none">
 <script>
-const BUILD = "v3 · 2026-12-21";
+const BUILD = "v4 · 2026-12-21";
 const KEY = "fairwayLedger.v1";
 const HOME_COURSES = /*COURSES*/[];
 
 /* ---------- constants ---------- */
-const TABS = [["play","⛳","Play"],["rounds","📋","Rounds"],["stats","📊","Stats"],["index","🧮","Handicap"],["bag","🏌️","My Bag"]];
+const TABS = [["play","⛳","Play"],["rounds","📋","Rounds"],["stats","📊","Stats"],["practice","🎯","Practice"],["index","🧮","Index"],["bag","🏌️","Bag"]];
 const LIES = [["tee","Tee"],["fairway","Fairway"],["rough","Rough"],["sand","Sand"],["fringe","Fringe"],["green","Green"],["trees","Trees"],["other","Drop/Other"]];
 const SHAPES = [["straight","Straight"],["fade","Fade"],["draw","Draw"],["slice","Slice"],["hook","Hook"],["push","Push R"],["pull","Pull L"]];
 const QUALS = [["pure","Pure"],["good","Good"],["thin","Thin"],["fat","Fat/Chunk"],["top","Topped"],["shank","Shank"],["toe","Toe"],["heel","Heel"],["skull","Skulled"],["sky","Skied"],["whiff","Whiff"]];
@@ -145,8 +145,8 @@ const SHORT = {"Driver":"Dr","3 Wood":"3W","5 Wood":"5W","7 Wood":"7W","2 Hybrid
 const lbl = (arr,k)=>{const f=arr.find(a=>a[0]===k);return f?f[1]:(k||"")};
 
 /* ---------- state ---------- */
-function defState(){return {bag:[],rounds:[],activeId:null,customCourses:[],settings:{gender:"M",tee:{}},ui:{tab:"play",hole:0,scope:"5",view:null,draft:null,editShot:null,gps:null,setup:{}}}}
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.bag){const d=defState();s.settings=Object.assign(d.settings,s.settings||{});s.ui=Object.assign(d.ui,s.ui||{});s.customCourses=s.customCourses||[];return s}}catch(e){}return defState()}
+function defState(){return {bag:[],rounds:[],activeId:null,customCourses:[],practice:[],settings:{gender:"M",tee:{},rangeInAvg:true,rangeAdj:0},ui:{tab:"play",hole:0,scope:"5",view:null,draft:null,editShot:null,gps:null,setup:{},pActive:null,pview:null,pscope:null,pdraft:{}}}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.bag){const d=defState();s.settings=Object.assign(d.settings,s.settings||{});s.ui=Object.assign(d.ui,s.ui||{});s.customCourses=s.customCourses||[];s.practice=s.practice||[];s.ui.pdraft=s.ui.pdraft||{};return s}}catch(e){}return defState()}
 let S = load();
 function save(){localStorage.setItem(KEY,JSON.stringify(S))}
 const uid = p=>(p||"id")+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -211,20 +211,25 @@ function isGood(s){
   const c=clubById(s.club); if(!c||isPutter(c))return false;
   return s.full!==false&&GOOD_QUAL[s.quality]&&OK_SHAPE[s.shape]&&!PEN_RESULTS[s.result]&&s.dist>0;
 }
-function clubShots(clubId){
+const pad=(x,n)=>String(x||0).padStart(n||15,"0");
+function clubShots(clubId,withRange){
   const out=[];
-  S.rounds.slice().sort((a,b)=>(a.date+a.id).localeCompare(b.date+b.id)).forEach(r=>(r.holes||[]).forEach(h=>(h.shots||[]).forEach(s=>{if(s.club===clubId)out.push(s)})));
+  S.rounds.forEach(r=>{const k=r.date+pad(r.created);(r.holes||[]).forEach((h,hi)=>(h.shots||[]).forEach((s,si)=>{if(s.club===clubId)out.push({s,k:k+pad(hi*30+si,4),src:"course"})}))});
+  if(withRange!==false&&S.settings.rangeInAvg!==false)(S.practice||[]).filter(p=>p.type==="range").forEach(p=>p.shots.forEach((s,i)=>{if(s.club===clubId)out.push({s,k:p.date+pad(s.t||p.created),src:"range"})}));
+  out.sort((a,b)=>a.k.localeCompare(b.k));
   return out;
 }
 function clubDist(c){
-  const good=clubShots(c.id).filter(isGood).map(s=>s.dist).slice(-20);
+  const adj=1+(+S.settings.rangeAdj||0)/100;
+  const gl=clubShots(c.id).filter(x=>isGood(x.s)).slice(-20);
+  const good=gl.map(x=>Math.round(x.src==="range"?x.s.dist*adj:x.s.dist));const nRange=gl.filter(x=>x.src==="range").length;
   const n=good.length, prior=+c.prior||0;
   if(!n)return {avg:prior||null,n:0,src:prior?"your estimate":"",lo:null,hi:null};
   const s=good.slice().sort((a,b)=>a-b);
   const cut=n>=10?Math.floor(n*0.1):0; const core=s.slice(cut,n-cut);
   let avg=core.reduce((a,b)=>a+b,0)/core.length;
   if(n<5&&prior)avg=(avg*n+prior*2)/(n+2);
-  return {avg:Math.round(avg),n,src:n<5&&prior?"blended":"measured",lo:s[0],hi:s[n-1]};
+  return {avg:Math.round(avg),n,nRange,src:n<5&&prior?"blended":"measured",lo:s[0],hi:s[n-1]};
 }
 function suggestClub(yds){
   if(!yds||yds<25)return null;let best=null,bd=1e9;
@@ -345,7 +350,7 @@ function render(){
   document.getElementById("buildStamp").textContent="build "+BUILD;
   document.getElementById("tabs").innerHTML=TABS.map(([k,ic,l])=>`<button class="${S.ui.tab===k?"on":""}" onclick="setTab('${k}')"><span class="ic">${ic}</span>${l}</button>`).join("");
   const p=document.getElementById("page");
-  try{p.innerHTML=({play:renderPlay,rounds:renderRounds,stats:renderStats,index:renderIndex,bag:renderBag}[S.ui.tab]||renderPlay)()}catch(e){p.innerHTML=`<div class="card">Something went wrong: ${esc(e.message)}</div>`;console.error(e)}
+  try{p.innerHTML=({play:renderPlay,rounds:renderRounds,stats:renderStats,practice:renderPractice,index:renderIndex,bag:renderBag}[S.ui.tab]||renderPlay)()}catch(e){p.innerHTML=`<div class="card">Something went wrong: ${esc(e.message)}</div>`;console.error(e)}
   if(S.ui.tab==="play")wirePlay();
 }
 
@@ -670,9 +675,11 @@ function renderBag(){
   h+=`<div class="mut">Tap to add or remove clubs.</div><div class="chips" style="margin-top:8px">`+STD_CLUBS.map(n=>`<span class="chip ${have.has(n)?"on":""}" onclick="toggleClub('${n}')">${n}</span>`).join("")+`</div>`;
   h+=`<div class="row" style="margin-top:10px"><input id="customClub" placeholder="Other club, e.g. 9 Wood, Chipper" style="flex:1" onkeydown="if(event.key==='Enter')addCustomClub()"><button class="btn sm" onclick="addCustomClub()">Add</button></div></div>`;
   if(S.bag.length){
-    h+=`<div class="card"><h3 style="margin-top:0">Club distances</h3><div class="mut" style="margin-bottom:6px">Your average comes from your last 20 good full swings with each club (pure or good strike, straight/fade/draw, no penalty). Until you have 5, it blends in the estimate you type here. Long outliers are trimmed once you have 10+ shots.</div>`;
-    h+=`<table><tr><th class="l">Club</th><th>Your estimate</th><th>Average</th><th>Range</th><th>Shots</th><th></th></tr>`+S.bag.map(c=>{const d=clubDist(c);const p=isPutter(c);
-      return `<tr><td class="l"><b>${esc(c.name)}</b></td><td>${p?"":`<input type="number" inputmode="numeric" value="${c.prior||""}" placeholder="yds" style="width:72px;padding:6px" onchange="setPrior('${c.id}',this.value)">`}</td><td>${p?"":d.avg?`<b>${d.avg}</b><div class="legend">${d.src}</div>`:"–"}</td><td>${d.n?d.lo+"–"+d.hi:""}</td><td>${p?"":d.n}</td><td><button class="x" onclick="removeClub('${c.id}')">✕</button></td></tr>`}).join("")+`</table></div>`;
+    h+=`<div class="card"><h3 style="margin-top:0">Club distances</h3><div class="mut" style="margin-bottom:6px">Your average comes from your last 20 good full swings with each club, on the course and at the driving range (pure or good strike, straight/fade/draw, no penalty). Until you have 5, it blends in the estimate you type here. Long outliers are trimmed once you have 10+ shots.</div>
+    <div class="row" style="margin-bottom:8px;font-size:14px"><label class="row" style="gap:6px"><input type="checkbox" style="width:20px;height:20px" ${S.settings.rangeInAvg!==false?"checked":""} onchange="S.settings.rangeInAvg=this.checked;save();render()"> Use range shots</label>
+    <span class="mut">Range balls fly short, add</span><select style="width:auto;padding:5px" onchange="S.settings.rangeAdj=+this.value;save();render()">${[0,3,5,8,10].map(v=>`<option value="${v}" ${(+S.settings.rangeAdj||0)===v?"selected":""}>${v}%</option>`).join("")}</select></div>`;
+    h+=`<table><tr><th class="l">Club</th><th>Your estimate</th><th>Average</th><th>Spread</th><th>Shots</th><th></th></tr>`+S.bag.map(c=>{const d=clubDist(c);const p=isPutter(c);
+      return `<tr><td class="l"><b>${esc(c.name)}</b></td><td>${p?"":`<input type="number" inputmode="numeric" value="${c.prior||""}" placeholder="yds" style="width:72px;padding:6px" onchange="setPrior('${c.id}',this.value)">`}</td><td>${p?"":d.avg?`<b>${d.avg}</b><div class="legend">${d.src}</div>`:"–"}</td><td>${d.n?d.lo+"–"+d.hi:""}</td><td>${p?"":d.n+(d.nRange?`<div class="legend">${d.nRange} range</div>`:"")}</td><td><button class="x" onclick="removeClub('${c.id}')">✕</button></td></tr>`}).join("")+`</table></div>`;
   } else h+=`<div class="card empty">Your bag is empty. Tap the clubs you carry above.</div>`;
   h+=`<div class="card"><h3 style="margin-top:0">Data</h3><div class="mut">Everything is saved on this device only. Back up now and then.</div><div class="row" style="margin-top:8px"><button class="btn sm" onclick="exportData()">⬇ Export backup</button><button class="btn sm" onclick="document.getElementById('importFile').click()">⬆ Import backup</button></div>
   <div class="row" style="margin-top:8px"><button class="btn sm" onclick="checkUpdate(true)">🔄 Update app</button><button class="btn sm danger" onclick="wipeAll()">Erase all data</button></div><div class="legend" style="margin-top:4px">Build ${BUILD}</div>
@@ -687,9 +694,218 @@ function exportData(){const b=new Blob([JSON.stringify(S,null,1)],{type:"applica
 document.getElementById("importFile").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);if(!d.bag||!d.rounds)throw new Error("not a Fairway Ledger backup");
   const ids=new Set(S.rounds.map(r=>r.id));let n=0;d.rounds.forEach(r=>{if(!ids.has(r.id)){S.rounds.push(r);n++}});
   const names=new Set(S.bag.map(c=>c.name));(d.bag||[]).forEach(c=>{if(!names.has(c.name))S.bag.push(c)});
+  const pids=new Set(S.practice.map(p=>p.id));let np=0;(d.practice||[]).forEach(p=>{if(!pids.has(p.id)){S.practice.push(p);np++}});
   const cids=new Set(S.customCourses.map(c=>c.id));(d.customCourses||[]).forEach(c=>{if(!cids.has(c.id))S.customCourses.push(c)});
-  sortBag();save();render();toast(`Imported ${n} round${n===1?"":"s"}`)}catch(err){toast("Import failed: "+err.message)}};rd.readAsText(f);e.target.value=""});
+  sortBag();save();render();toast(`Imported ${n} round${n===1?"":"s"} and ${np} practice session${np===1?"":"s"}`)}catch(err){toast("Import failed: "+err.message)}};rd.readAsText(f);e.target.value=""});
 function wipeAll(){if(!confirm("Erase your bag, all rounds and your handicap from this device?"))return;if(!confirm("Really erase everything? Export a backup first if unsure."))return;S=defState();save();render()}
+
+/* ---------- PRACTICE (range, chipping, putting) ---------- */
+const P_TYPES={range:{ic:"🎯",name:"Driving range",short:"Range",desc:"Log carry, ball flight, strike and where it finished off line. Good full swings feed your bag yardages."},
+  chip:{ic:"🏳️",name:"Chipping",short:"Chipping",desc:"Log club, lie, shot type, strike and how far from the pin it finished."},
+  putt:{ic:"🕳️",name:"Putting green",short:"Putting",desc:"Log putt length, break, slope and the result."}};
+const OFFLINE=[["-25","Way L"],["-15","L 15"],["-5","L 5"],["0","On line"],["5","R 5"],["15","R 15"],["25","Way R"]];
+const SHAPE_OFF={straight:0,fade:5,draw:-5,push:15,pull:-15,slice:25,hook:-25};
+const CHIP_LIES=[["fringe","Fringe"],["fairway","Fairway"],["rough","Rough"],["deep","Deep rough"],["sand","Bunker"],["tight","Tight/hardpan"]];
+const CHIP_TYPES=[["chip","Chip"],["pitch","Pitch"],["bump","Bump & run"],["flop","Flop"],["blast","Bunker blast"]];
+const CHIP_QUALS=[["pure","Pure"],["good","Good"],["fat","Fat/Chunk"],["thin","Thin"],["skull","Skulled"],["top","Topped"],["shank","Shank"],["whiff","Whiff"]];
+const CHIP_MISS=[["short","Short"],["long","Long"],["left","Left"],["right","Right"]];
+const BREAKS=[["straight","Straight"],["lr","Left→Right"],["rl","Right→Left"]];
+const SLOPES=[["up","Uphill"],["flat","Flat"],["down","Downhill"]];
+const P_RESULTS=[["holed","Holed ✓"],["short","Short"],["long","Long"],["left","Missed L"],["right","Missed R"],["lip","Lip out"]];
+const PUTT_BUCKETS=[["0-3 ft",0,3,90],["4-6 ft",4,6,58],["7-10 ft",7,10,30],["11-20 ft",11,20,14],["21-35 ft",21,35,6],["36+ ft",36,999,2]];
+const CHIP_BUCKETS=[["Under 10 yds",0,10],["10-20 yds",11,20],["21-30 yds",21,30],["31-50 yds",31,50],["51+ yds",51,999]];
+const WINDOWS=[["25","25"],["50","50"],["100","100"],["250","250"],["all","All"]];
+const MAKE_CURVE=[[0,100],[2,97],[3,90],[4,78],[5,68],[6,58],[8,42],[10,30],[15,18],[20,14],[30,7],[40,4],[60,2]];
+const SHAPE_TIPS={push:"A push starts right and stays straight: your path is going right and the face matches it. Check alignment first (lay a club along your toes; it is often aimed right of target), then ball position (too far back promotes pushes).",
+  pull:"A pull starts left and stays straight: the path is moving left (over the top) with the face square to it. Check your shoulders are not open at address and the ball is not too far forward. Start the downswing with your lower body.",
+  slice:"A slice is a clubface open to your swing path. Strengthen your grip (see 2–3 knuckles on your lead hand), close the face a touch at address, and feel the swing come from the inside with your trail elbow close to your side.",
+  hook:"A hook is a clubface closed to your path. Weaken your grip slightly and keep your body turning through impact so your hands do not flip."};
+const STRIKE_TIPS={shank:"Shanks come off the hosel. Stand a touch farther from the ball, keep your weight on the balls of your feet, and put a headcover just outside the ball and miss it.",top:"Topped shots come from lifting up. Keep your chest over the ball through impact.",whiff:"Slow down to a smooth 70% swing and keep your head steady until the ball is gone.",sky:"Skied shots mean a steep swing. Tee it lower and feel a wider, flatter takeaway.",fat:"Fat means the low point is behind the ball. Set 60% of your weight on your lead side and keep it there; put a towel 2 inches behind the ball and miss it.",thin:"Thin shots often come from hanging back. Shift forward and hit down; the divot should start after the ball.",skull:"Skulls come from scooping. Keep your hands ahead of the clubhead through impact and let the loft do the work.",toe:"Toe strikes: you may be standing too far away or pulling your arms in. Spray foot powder on the face to see contact.",heel:"Heel strikes: you may be standing too close or swinging out at it. Use foot powder on the face to track contact."};
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+const sdev=a=>{if(a.length<2)return 0;const m=mean(a);return Math.sqrt(a.reduce((x,y)=>x+(y-m)**2,0)/(a.length-1))};
+const quant=(a,q)=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y);const i=(s.length-1)*q,lo=Math.floor(i),hi=Math.ceil(i);return s[lo]+(s[hi]-s[lo])*(i-lo)};
+function makeChance(ft){if(ft<=0)return 100;for(let i=1;i<MAKE_CURVE.length;i++){const [a,pa]=MAKE_CURVE[i-1],[b,pb]=MAKE_CURVE[i];if(ft<=b)return pa+(pb-pa)*(ft-a)/(b-a)}return 1}
+function pActive(){return S.practice.find(p=>p.id===S.ui.pActive)||null}
+function pDraft(type){const d=S.ui.pdraft;if(!d[type])d[type]=type==="range"?{club:null,dist:"",shape:"straight",quality:"good",off:"0",offSet:false,full:true}:type==="chip"?{club:null,yds:"",lie:"fringe",kind:"chip",quality:"good",leave:"",miss:null}:{ft:"",brk:"straight",slope:"flat",result:null,leave:""};return d[type]}
+
+function renderPractice(){
+  if(S.ui.pview)return renderPStats();
+  const a=pActive();if(a)return renderPSession(a);
+  let h=`<div class="card"><h2>Practice</h2><div class="mut">Track your practice sessions. Stats use your most recent shots (you pick how many), so they move as you improve.</div></div>`;
+  Object.entries(P_TYPES).forEach(([k,t])=>{const ss=S.practice.filter(p=>p.type===k);const n=ss.reduce((a,p)=>a+p.shots.length,0);
+    h+=`<div class="card"><div class="row"><span style="font-size:28px">${t.ic}</span><div class="sp"><b style="font-size:17px">${t.name}</b><div class="mut">${t.desc}</div></div></div>
+    <div class="row" style="margin-top:8px"><button class="btn pri" style="flex:1" onclick="startPractice('${k}')" ${k!=="putt"&&!S.bag.length?"disabled":""}>Start session</button><button class="btn" onclick="openPStats('${k}')" ${n?"":"disabled"}>📊 Stats${n?` (${n})`:""}</button></div>${k!=="putt"&&!S.bag.length?`<div class="mut" style="margin-top:4px">Add clubs on the Bag tab first.</div>`:""}</div>`});
+  const list=S.practice.slice().sort((a,b)=>b.created-a.created).slice(0,30);
+  if(list.length)h+=`<div class="card"><h3 style="margin-top:0">Recent sessions</h3>`+list.map(p=>`<div class="shot" style="cursor:pointer" onclick="openPStats('${p.type}','${p.id}')"><span style="font-size:20px">${P_TYPES[p.type].ic}</span><div class="d"><b>${P_TYPES[p.type].short}</b> <span class="mut">${p.date} · ${p.shots.length} shots</span></div><button class="x" onclick="event.stopPropagation();delPractice('${p.id}')">✕</button></div>`).join("")+`</div>`;
+  return h;
+}
+function startPractice(type){if(pActive()){S.ui.pview=null;save();render();return}const p={id:uid("p"),type,date:todayStr(),created:Date.now(),status:"active",shots:[]};S.practice.push(p);S.ui.pActive=p.id;S.ui.pview=null;save();render();document.getElementById("appScroll").scrollTop=0}
+function endPractice(){const p=pActive();if(!p)return;if(!p.shots.length){S.practice=S.practice.filter(x=>x.id!==p.id);S.ui.pActive=null;save();render();return}p.status="done";S.ui.pActive=null;S.ui.pview={type:p.type,sid:p.id};S.ui.pscope="session";save();render();document.getElementById("appScroll").scrollTop=0}
+function delPractice(id){if(!confirm("Delete this practice session and its shots?"))return;S.practice=S.practice.filter(p=>p.id!==id);if(S.ui.pActive===id)S.ui.pActive=null;if(S.ui.pview&&S.ui.pview.sid===id)S.ui.pview=null;save();render()}
+function openPStats(type,sid){S.ui.pview={type,sid:sid||null};S.ui.pscope=sid?"session":(S.ui.pwin||"100");save();render();document.getElementById("appScroll").scrollTop=0}
+function pSet(type,k,v){const d=pDraft(type);if(k==="miss"&&d.miss===v)v=null;d[k]=v;
+  if(type==="range"){if(k==="shape"&&!d.offSet)d.off=String(SHAPE_OFF[v]||0);if(k==="off")d.offSet=true;if(k==="quality"&&v==="whiff")d.dist=0}
+  if(type==="chip"&&k==="leave"&&v===0)d.miss=null;
+  save();render();
+  if(type==="putt"&&k==="result"&&v==="holed")savePShot();
+}
+function pChips(type,k,arr,cur,cls){return `<div class="chips">`+arr.map(([v,l])=>`<span class="chip ${cls?cls(v):""} ${String(cur)===String(v)?"on":""}" onclick="pSet('${type}','${k}','${v}')">${l}</span>`).join("")+`</div>`}
+function pNum(type,k,ph,val){return `<input type="number" inputmode="decimal" id="pn_${k}" value="${val===""||val==null?"":val}" placeholder="${ph}" oninput="pDraft('${type}').${k}=this.value===''?'':+this.value;save();pCheck('${type}')">`}
+function pReady(type){const d=pDraft(type);if(type==="range")return d.club&&(d.dist>0||d.quality==="whiff");if(type==="chip")return d.club&&d.yds>0&&(d.leave!==""&&d.leave!=null);return d.ft>0&&d.result}
+function pCheck(type){const b=document.getElementById("pSave");if(b)b.disabled=!pReady(type)}
+function renderPSession(p){
+  const d=pDraft(p.type);const T=P_TYPES[p.type];
+  let h=`<div class="card"><div class="row"><span style="font-size:24px">${T.ic}</span><div class="sp"><b>${T.name}</b><div class="mut">${p.date} · ${p.shots.length} shot${p.shots.length===1?"":"s"}</div></div><button class="btn sm" onclick="S.ui.pview={type:'${p.type}',sid:'${p.id}'};S.ui.pscope='session';save();render()">📊</button><button class="btn sm pri" onclick="endPractice()">End session</button></div></div><div class="card">`;
+  if(p.type==="range"){
+    h+=`<label class="f">Club</label><div class="grid">`+S.bag.filter(c=>!isPutter(c)).map(c=>`<span class="chip ${d.club===c.id?"on":""}" onclick="pSet('range','club','${c.id}')">${esc(clubShort(c.name))}</span>`).join("")+`</div>`;
+    h+=`<label class="f">Carry (yards)</label><div class="row">${pNum("range","dist","yds",d.dist)}<label class="row" style="gap:6px;font-size:14px"><input type="checkbox" style="width:20px;height:20px" ${d.full!==false?"checked":""} onchange="pDraft('range').full=this.checked;save()"> Full swing</label></div>`;
+    h+=`<label class="f">Ball flight</label>`+pChips("range","shape",SHAPES,d.shape,k=>OK_SHAPE[k]?"":"warn");
+    h+=`<label class="f">Finished off line (yards)</label>`+pChips("range","off",OFFLINE,d.off);
+    h+=`<label class="f">Strike</label>`+pChips("range","quality",QUALS,d.quality,k=>BADQ[k]?"bad":"");
+  } else if(p.type==="chip"){
+    h+=`<label class="f">Club</label><div class="grid">`+S.bag.map(c=>`<span class="chip ${d.club===c.id?"on":""}" onclick="pSet('chip','club','${c.id}')">${esc(clubShort(c.name))}</span>`).join("")+`</div>`;
+    h+=`<label class="f">Distance to pin (yards)</label>${pNum("chip","yds","yds",d.yds)}`;
+    h+=`<label class="f">Lie</label>`+pChips("chip","lie",CHIP_LIES,d.lie);
+    h+=`<label class="f">Shot</label>`+pChips("chip","kind",CHIP_TYPES,d.kind);
+    h+=`<label class="f">Strike</label>`+pChips("chip","quality",CHIP_QUALS,d.quality,k=>BADQ[k]?"bad":"");
+    h+=`<label class="f">Finished from the pin (feet, 0 = holed)</label><div class="row">${pNum("chip","leave","ft",d.leave)}<span class="chip ${d.leave===0?"on":""}" onclick="pSet('chip','leave',0)">Holed!</span></div>`;
+    h+=`<label class="f">Miss (optional)</label>`+pChips("chip","miss",CHIP_MISS,d.miss);
+  } else {
+    h+=`<label class="f">Putt length (feet)</label><div class="row">${pNum("putt","ft","ft",d.ft)}</div><div class="chips" style="margin-top:6px">${[3,4,5,6,8,10,15,20,30,40].map(v=>`<span class="chip ${+d.ft===v?"on":""}" onclick="pSet('putt','ft',${v})">${v}</span>`).join("")}</div>`;
+    h+=`<label class="f">Break</label>`+pChips("putt","brk",BREAKS,d.brk);
+    h+=`<label class="f">Slope</label>`+pChips("putt","slope",SLOPES,d.slope);
+    h+=`<label class="f">Result <span class="mut">(Holed saves right away)</span></label>`+pChips("putt","result",P_RESULTS,d.result,k=>k==="holed"?"":"warn");
+    if(d.result&&d.result!=="holed")h+=`<label class="f">Left it (feet from hole, optional)</label>${pNum("putt","leave","ft",d.leave)}`;
+  }
+  h+=`<button class="btn pri big" id="pSave" style="margin-top:12px" ${pReady(p.type)?"":"disabled"} onclick="savePShot()">Save shot</button>`;
+  h+=`<div class="mut" style="margin-top:4px">${p.type==="putt"?"Length, break and slope stay set for the next putt.":p.type==="chip"?"Club, distance, lie and shot stay set for the next ball.":"Club and full-swing setting stay set for the next ball. Off-line follows the ball flight unless you pick it."}</div></div>`;
+  // live mini summary + recent shots
+  const recent=p.shots.slice(-8).reverse();
+  if(recent.length){h+=`<div class="card"><h3 style="margin-top:0">This session</h3>${pMiniSummary(p)}`+recent.map(s=>`<div class="shot"><div class="d">${pShotLine(p.type,s)}</div><button class="x" onclick="delPShot('${s.id}')">✕</button></div>`).join("")+`</div>`}
+  return h;
+}
+function pShotLine(type,s){
+  if(type==="range")return `<b>${esc(clubShort(clubName(s)))}</b> ${s.dist} yds · <span class="tag ${OK_SHAPE[s.shape]?"":"warn"}">${lbl(SHAPES,s.shape)}</span><span class="tag">${lbl(OFFLINE,String(s.off))}</span><span class="tag ${BADQ[s.quality]?"bad":"good"}">${lbl(QUALS,s.quality)}</span>${s.full===false?'<span class="tag">partial</span>':""}`;
+  if(type==="chip")return `<b>${esc(clubShort(clubName(s)))}</b> ${s.yds} yds · ${lbl(CHIP_LIES,s.lie)} · ${lbl(CHIP_TYPES,s.kind)} → <b>${s.leave===0?"Holed!":s.leave+" ft"}</b> <span class="tag ${BADQ[s.quality]?"bad":"good"}">${lbl(CHIP_QUALS,s.quality)}</span>${s.miss?`<span class="tag">${lbl(CHIP_MISS,s.miss)}</span>`:""}`;
+  return `<b>${s.ft} ft</b> · ${lbl(BREAKS,s.brk)} · ${lbl(SLOPES,s.slope)} → <b>${lbl(P_RESULTS,s.result)}</b>${s.leave?` (${s.leave} ft left)`:""}`;
+}
+function pMiniSummary(p){
+  const sh=p.shots;
+  if(p.type==="range"){const d=pDraft("range");const c=d.club;const cs=sh.filter(s=>s.club===c);if(!cs.length)return "";const g=cs.filter(isGood).map(s=>s.dist);
+    return `<div class="mut" style="margin-bottom:6px">${esc(clubName({club:c}))} today: ${cs.length} balls${g.length?` · good-swing avg <b>${Math.round(mean(g))}</b> yds`:""} · straight ${pct(cs.filter(s=>s.shape==="straight").length,cs.length)}% · mishits ${pct(cs.filter(s=>BADQ[s.quality]).length,cs.length)}%</div>`}
+  if(p.type==="chip"){const l=sh.map(s=>s.leave);return `<div class="mut" style="margin-bottom:6px">Avg ${r1(mean(l))} ft from the pin · inside 6 ft ${pct(l.filter(x=>x<=6).length,l.length)}% · holed ${l.filter(x=>x===0).length}</div>`}
+  const m=sh.filter(s=>s.result==="holed").length;return `<div class="mut" style="margin-bottom:6px">Made ${m} of ${sh.length} (${pct(m,sh.length)}%)</div>`;
+}
+function savePShot(){
+  const p=pActive();if(!p||!pReady(p.type))return;const d=pDraft(p.type);let s;
+  if(p.type==="range"){const c=clubById(d.club);s={id:uid("q"),t:Date.now(),club:d.club,clubName:c?c.name:"",dist:+d.dist||0,shape:d.shape,quality:d.quality,off:+d.off||0,full:d.full!==false};Object.assign(d,{dist:"",shape:"straight",quality:"good",off:"0",offSet:false})}
+  else if(p.type==="chip"){const c=clubById(d.club);s={id:uid("q"),t:Date.now(),club:d.club,clubName:c?c.name:"",yds:+d.yds,lie:d.lie,kind:d.kind,quality:d.quality,leave:+d.leave,miss:d.miss||null};Object.assign(d,{quality:"good",leave:"",miss:null})}
+  else{s={id:uid("q"),t:Date.now(),ft:+d.ft,brk:d.brk,slope:d.slope,result:d.result,leave:d.leave===""?null:+d.leave};Object.assign(d,{result:null,leave:""})}
+  p.shots.push(s);save();render();
+  const f=document.getElementById(p.type==="range"?"pn_dist":p.type==="chip"?"pn_leave":"pn_ft");if(f&&p.type!=="putt")f.focus();
+}
+function delPShot(id){const p=pActive();const i=p.shots.findIndex(s=>s.id===id);if(i<0)return;const [s]=p.shots.splice(i,1);save();render();toast("Shot deleted",()=>{p.shots.splice(i,0,s);save();render()})}
+
+/* --- practice stats --- */
+function pShotsInScope(type){
+  const v=S.ui.pview,sc=S.ui.pscope||"100";
+  if(sc==="session"&&v.sid){const p=S.practice.find(x=>x.id===v.sid);return p?p.shots.slice():[]}
+  const all=[];S.practice.filter(p=>p.type===type).forEach(p=>p.shots.forEach(s=>all.push(Object.assign({_d:p.date},s))));
+  all.sort((a,b)=>(a.t||0)-(b.t||0));
+  return all; // windowing is applied per club (range/chip) or overall (putt) by the caller
+}
+function lastN(arr){const sc=S.ui.pscope||"100";if(sc==="session"||sc==="all")return arr;return arr.slice(-(+sc))}
+function setPScope(k){S.ui.pscope=k;if(k!=="session")S.ui.pwin=k;save();render()}
+function renderPStats(){
+  const v=S.ui.pview,T=P_TYPES[v.type];const sc=S.ui.pscope||"100";
+  const ses=v.sid?S.practice.find(x=>x.id===v.sid):null;
+  let h=`<div class="row" style="margin-bottom:8px"><button class="btn sm" onclick="S.ui.pview=null;save();render()">◀ ${pActive()?"Back to session":"Practice"}</button><span class="sp"></span>${ses&&ses.id!==S.ui.pActive?`<button class="btn sm danger" onclick="delPractice('${ses.id}')">Delete session</button>`:""}</div>`;
+  h+=`<div class="card"><h2 style="margin:0 0 6px">${T.ic} ${T.name} stats</h2><div class="mut" style="margin-bottom:6px">Use the most recent</div><div class="seg" style="flex-wrap:wrap">${ses?`<button class="${sc==="session"?"on":""}" onclick="setPScope('session')">This session</button>`:""}${WINDOWS.map(([k,l])=>`<button class="${sc===k?"on":""}" onclick="setPScope('${k}')">${l}</button>`).join("")}</div><div class="legend" style="margin-top:4px">${sc==="session"?"Only this session ("+(ses?ses.date:"")+").":sc==="all"?"Every shot you have logged.":`Last ${sc} shots${v.type==="putt"?"":" per club"}, so the numbers move as you improve.`}</div></div>`;
+  const shots=pShotsInScope(v.type);
+  if(!shots.length)return h+`<div class="card empty">No shots logged yet.</div>`;
+  return h+(v.type==="range"?rangeStats(shots):v.type==="chip"?chipStats(shots):puttStats(shots));
+}
+function tendencyCards(list){if(!list.length)return `<div class="strength">No strong tendencies in this sample. Keep logging.</div>`;return list.sort((a,b)=>b.w-a.w).slice(0,6).map((t,i)=>`<div class="focus ${i<2?"top":""}"><div class="h"><span>${esc(t.t)}</span></div><p>${esc(t.p)}</p>${t.tip?`<div class="tip">💡 ${esc(t.tip)}</div>`:""}</div>`).join("")}
+function shapeBars(sh,n){return SHAPES.filter(([k])=>sh[k]).map(([k,l])=>`<div class="bar"><span class="l">${l}</span><span class="t"><i style="width:${pct(sh[k],n)}%;${OK_SHAPE[k]?"":"background:var(--warn)"}"></i></span><span class="v">${pct(sh[k],n)}%</span></div>`).join("")}
+function scatterSvg(pts){
+  const W=320,H=220,P=26;const ds=pts.map(p=>p.d);let lo=Math.min(...ds),hi=Math.max(...ds);if(hi-lo<20){const m=(hi+lo)/2;lo=m-10;hi=m+10}
+  const x=o=>W/2+(W/2-P)*Math.max(-30,Math.min(30,o))/30,y=d=>H-P-(H-2*P)*(d-lo)/(hi-lo);
+  const md=mean(ds),mo=mean(pts.map(p=>p.o));
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:420px;height:auto;background:#f4f9f3;border-radius:10px">
+  <line x1="${W/2}" y1="${P-10}" x2="${W/2}" y2="${H-P}" stroke="#9bbfa3" stroke-dasharray="4 4"/>
+  <line x1="${P}" y1="${y(md)}" x2="${W-P}" y2="${y(md)}" stroke="#d7e3d8"/>
+  <text x="${P}" y="${H-8}">30 L</text><text x="${W/2-8}" y="${H-8}">line</text><text x="${W-P-24}" y="${H-8}">30 R</text>
+  <text x="2" y="${y(hi)+4}">${Math.round(hi)}</text><text x="2" y="${y(lo)+4}">${Math.round(lo)}</text>
+  ${pts.map(p=>`<circle cx="${(x(p.o)+((p.j||0)*3)).toFixed(1)}" cy="${y(p.d).toFixed(1)}" r="4.5" fill="${p.bad?"#b3261e":"#2f8f50"}" fill-opacity=".7"/>`).join("")}
+  <circle cx="${x(mo)}" cy="${y(md)}" r="7" fill="none" stroke="#14231a" stroke-width="2"/></svg><div class="legend">Each dot is a ball (green = good strike, red = mishit). Ring = average landing spot. Off-line is your estimate in yards.</div>`;
+}
+function rangeStats(all){
+  const byClub={};all.forEach(s=>{const n=clubName(s);(byClub[n]=byClub[n]||[]).push(s)});
+  const clubs=Object.keys(byClub).sort((a,b)=>clubRank(a)-clubRank(b));
+  const tend=[];const rows=[];let total=0;
+  const cards=clubs.map((n,ci)=>{const sh=lastN(byClub[n]);total+=sh.length;const N=sh.length;
+    const full=sh.filter(s=>s.full!==false&&s.quality!=="whiff"&&s.dist>0);const good=sh.filter(isGood).map(s=>s.dist);
+    const ds=full.map(s=>s.dist);const offs=sh.map(s=>+s.off||0);
+    const shape={};sh.forEach(s=>shape[s.shape]=(shape[s.shape]||0)+1);const qual={};sh.forEach(s=>qual[s.quality]=(qual[s.quality]||0)+1);
+    const mis=sh.filter(s=>BADQ[s.quality]).length;const avgG=good.length?Math.round(mean(good)):null;const sd=sdev(ds);const mo=mean(offs)||0;const so=sdev(offs);
+    rows.push({n,avg:avgG,all:ds.length?Math.round(mean(ds)):null});
+    if(N>=5){
+      ["push","pull","slice","hook"].forEach(k=>{const c=shape[k]||0;if(c/N>=0.25)tend.push({w:c/N,t:`${n}: ${lbl(SHAPES,k).replace(/ [LR]$/,"").toLowerCase()} ${pct(c,N)}% of the time`,p:`${c} of ${N} balls.`,tip:SHAPE_TIPS[k]})});
+      if(Math.abs(mo)>=8)tend.push({w:Math.abs(mo)/30,t:`${n}: finishes ${Math.round(Math.abs(mo))} yds ${mo>0?"right":"left"} on average`,p:`Your average ball ends up ${mo>0?"right":"left"} of target. If the shape is mostly straight, check your alignment: aim is the usual cause.`,tip:mo>0?SHAPE_TIPS.push:SHAPE_TIPS.pull});
+      if(mis/N>=0.25){const worst=Object.entries(qual).filter(([q])=>BADQ[q]).sort((a,b)=>b[1]-a[1])[0][0];tend.push({w:mis/N,t:`${n}: ${pct(mis,N)}% mishits (mostly ${lbl(QUALS,worst).toLowerCase()})`,p:`${mis} of ${N} balls were not struck well.`,tip:STRIKE_TIPS[worst]})}
+      if(ds.length>=5&&sd>Math.max(8,mean(ds)*0.08))tend.push({w:sd/mean(ds),t:`${n}: distance varies ±${Math.round(sd)} yds`,p:`Middle 80% of your full swings: ${Math.round(quant(ds,.1))}–${Math.round(quant(ds,.9))} yds. Inconsistent distance is almost always inconsistent contact.`,tip:"Make 3/4 swings at the same tempo and focus on centered contact (foot powder on the face). Distance consistency follows."});
+    }
+    const sum=`${esc(n)} · ${N} balls${avgG?` · <b>${avgG}</b> yds`:""}${ds.length>=3?` · ±${Math.round(sd)}`:""}`;
+    return `<details ${ci===0?"open":""} class="card" style="padding:10px"><summary>${sum}</summary>
+      <div class="tiles" style="margin-top:8px">${tile(avgG??"–","Good-swing avg","yds")}${tile(ds.length?Math.round(quant(ds,.5)):"–","Median carry","all full swings")}${tile(ds.length>=3?"±"+Math.round(sd):"–","Distance spread","std dev")}${tile(ds.length>=3?Math.round(quant(ds,.1))+"–"+Math.round(quant(ds,.9)):"–","Middle 80%","yds")}${tile((mo>0?"R ":mo<0?"L ":"")+Math.abs(Math.round(mo)),"Avg off line","yds")}${tile("±"+Math.round(so),"Side spread","yds")}${tile(pct(shape.straight||0,N)+"%","Straight","")}${tile(pct(mis,N)+"%","Mishits","")}${tile(pct(sh.filter(s=>OK_SHAPE[s.shape]).length,N)+"%","Playable flight","straight/fade/draw")}</div>
+      <h3>Dispersion</h3>${scatterSvg(sh.filter(s=>s.dist>0).map((s,i)=>({d:s.dist,o:+s.off||0,bad:!!BADQ[s.quality],j:(i%3)-1})))}
+      <h3>Ball flight</h3>${shapeBars(shape,N)}</details>`;
+  }).join("");
+  // gapping
+  const gr=rows.filter(r=>r.avg);let gap="";
+  if(gr.length>=2){gap=`<div class="card"><h3 style="margin-top:0">Gapping</h3><table><tr><th class="l">Club</th><th>Avg carry</th><th>Gap to next</th></tr>`+gr.map((r,i)=>{const nx=gr[i+1];const g=nx?r.avg-nx.avg:null;const flag=g!=null&&(g<7||g>20);if(g!=null&&g<5)tend.push({w:.3,t:`${r.n} and ${nx.n} overlap`,p:`Only ${g} yds apart. One of them may not earn its spot in the bag, or one is being mishit.`,tip:""});if(g!=null&&g>22)tend.push({w:.25,t:`Big gap: ${r.n} to ${nx.n}`,p:`${g} yds between them. Consider a club to fill it, or learn a 3/4 swing with ${r.n}.`,tip:""});
+    return `<tr><td class="l">${esc(r.n)}</td><td><b>${r.avg}</b></td><td style="${flag?"color:var(--bad);font-weight:700":""}">${g==null?"":g}</td></tr>`}).join("")+`</table><div class="legend">Good-swing averages in this window. Ideal gaps are about 10–15 yds.</div></div>`}
+  return `<div class="card"><h3 style="margin-top:0">🎯 Tendencies</h3>${tendencyCards(tend)}</div>`+gap+`<div class="mut" style="margin:4px 2px 8px">${total} balls across ${clubs.length} club${clubs.length===1?"":"s"}. Tap a club to open it.</div>`+cards;
+}
+function chipStats(all){
+  const byClub={};all.forEach(s=>{const n=clubName(s);(byClub[n]=byClub[n]||[]).push(s)});
+  const sh=[];Object.values(byClub).forEach(a=>lastN(a).forEach(s=>sh.push(s)));sh.sort((a,b)=>(a.t||0)-(b.t||0));
+  const N=sh.length,L=sh.map(s=>s.leave);const mis=sh.filter(s=>BADQ[s.quality]).length;const ud=mean(L.map(makeChance));
+  const ms={};sh.forEach(s=>{if(s.miss)ms[s.miss]=(ms[s.miss]||0)+1});const mN=Object.values(ms).reduce((a,b)=>a+b,0);
+  let h=`<div class="card"><h3 style="margin-top:0">Key numbers (${N} shots)</h3><div class="tiles">${tile(r1(mean(L)),"Avg ft from pin","")}${tile(Math.round(quant(L,.5)),"Median ft","")}${tile(L.filter(x=>x===0).length,"Holed","")}${tile(pct(L.filter(x=>x<=3).length,N)+"%","Inside 3 ft","")}${tile(pct(L.filter(x=>x<=6).length,N)+"%","Inside 6 ft","")}${tile(pct(L.filter(x=>x<=10).length,N)+"%","Inside 10 ft","")}${tile(Math.round(ud)+"%","Est. up & down","typical putting")}${tile(pct(N-mis,N)+"%","Well struck","pure/good")}${tile(mN?pct(ms.short||0,mN)+"/"+pct(ms.long||0,mN):"–","Short / long %","of misses logged")}</div><div class="legend">Est. up &amp; down = chance of holing the next putt from where each chip finished, using typical amateur make rates.</div></div>`;
+  const tend=[];
+  if(mN>=5){if((ms.short||0)/mN>=0.6)tend.push({w:(ms.short||0)/mN,t:`${pct(ms.short,mN)}% of misses are short`,p:"You are leaving chips short of the hole.",tip:"Pick a landing spot a pace onto the green and let the ball release. Use a less lofted club (9i/PW) for more roll, and make the follow-through as long as the backswing."});
+    if((ms.long||0)/mN>=0.6)tend.push({w:(ms.long||0)/mN,t:`${pct(ms.long,mN)}% of misses are long`,p:"You are running chips past the hole.",tip:"Use more loft or land it shorter. Shorten the backswing rather than slowing down through the ball."});
+    const lr=(ms.left||0)+(ms.right||0);if(lr>=5&&Math.max(ms.left||0,ms.right||0)/lr>=0.7)tend.push({w:.5,t:`Chips miss ${(ms.left||0)>(ms.right||0)?"left":"right"}`,p:`${Math.max(ms.left||0,ms.right||0)} of ${lr} side misses.`,tip:"Check that your clubface is aimed at the target at address and your feet are not open too far. Read the break like a putt."})}
+  if(mis/N>=0.2){const q={};sh.forEach(s=>{if(BADQ[s.quality])q[s.quality]=(q[s.quality]||0)+1});const w=Object.entries(q).sort((a,b)=>b[1]-a[1])[0][0];tend.push({w:mis/N,t:`${pct(mis,N)}% of chips mishit (mostly ${lbl(CHIP_QUALS,w).toLowerCase()})`,p:`Poor contact around the green is costing you before the ball even lands.`,tip:STRIKE_TIPS[w]})}
+  const group=(key,arr)=>{const g={};sh.forEach(s=>{const k=key(s);if(k==null)return;(g[k]=g[k]||[]).push(s)});return arr.filter(([k])=>g[k]).map(([k,l])=>{const a=g[k],l2=a.map(s=>s.leave);return {k,l,n:a.length,avg:mean(l2),in6:pct(l2.filter(x=>x<=6).length,a.length),ws:pct(a.filter(s=>!BADQ[s.quality]).length,a.length)}})};
+  const tbl=(title,rows)=>rows.length?`<div class="card"><h3 style="margin-top:0">${title}</h3><table><tr><th class="l"></th><th>Shots</th><th>Avg ft</th><th>Inside 6 ft</th><th>Well struck</th></tr>`+rows.map(r=>`<tr><td class="l">${esc(r.l)}</td><td>${r.n}</td><td><b>${r1(r.avg)}</b></td><td>${r.in6}%</td><td style="${r.ws<70?"color:var(--bad);font-weight:700":""}">${r.ws}%</td></tr>`).join("")+`</table></div>`:"";
+  const byD=group(s=>{const b=CHIP_BUCKETS.find(([,a,z])=>s.yds>=a&&s.yds<=z);return b?b[0]:null},CHIP_BUCKETS.map(b=>[b[0],b[0]]));
+  const byLie=group(s=>s.lie,CHIP_LIES),byKind=group(s=>s.kind,CHIP_TYPES);
+  const clubsArr=Object.keys(byClub).sort((a,b)=>clubRank(a)-clubRank(b)).map(n=>[n,n]);const byC=group(s=>clubName(s),clubsArr);
+  [[byLie,"lie"],[byKind,"shot"],[byC,"club"]].forEach(([rows,w])=>{const ok=rows.filter(r=>r.n>=4);if(ok.length>=2){const best=ok.reduce((a,b)=>a.avg<b.avg?a:b),worst=ok.reduce((a,b)=>a.avg>b.avg?a:b);if(worst.avg-best.avg>=4)tend.push({w:(worst.avg-best.avg)/20,t:`Weakest ${w}: ${worst.l}`,p:`Avg ${r1(worst.avg)} ft from the pin vs ${r1(best.avg)} ft with ${best.l}.`,tip:w==="club"?`Your ${best.l} is your most reliable option. Use it more around the greens while you work on the others.`:`Give ${worst.l.toLowerCase()} shots extra reps in your next session.`})}});
+  return h+`<div class="card"><h3 style="margin-top:0">🎯 Tendencies</h3>${tendencyCards(tend)}</div>`+tbl("By distance",byD)+tbl("By lie",byLie)+tbl("By shot",byKind)+tbl("By club",byC);
+}
+function puttStats(all){
+  const sh=lastN(all);const N=sh.length;const made=sh.filter(s=>s.result==="holed").length;
+  const miss=sh.filter(s=>s.result!=="holed");const cnt=k=>miss.filter(s=>s.result===k).length;
+  const lag=sh.filter(s=>s.ft>=20);const lagLeave=lag.map(s=>s.result==="holed"?0:s.leave).filter(x=>x!=null);
+  let h=`<div class="card"><h3 style="margin-top:0">Key numbers (${N} putts)</h3><div class="tiles">${tile(pct(made,N)+"%","Made","")}${tile(made+"/"+N,"Holed","")}${tile(miss.length?pct(cnt("short"),miss.length)+"%":"–","Misses short","")}${tile(miss.length?pct(cnt("long"),miss.length)+"%":"–","Misses long","")}${tile(miss.length?pct(cnt("left"),miss.length)+"%":"–","Misses left","")}${tile(miss.length?pct(cnt("right"),miss.length)+"%":"–","Misses right","")}${tile(lagLeave.length?r1(mean(lagLeave)):"–","Lag leave (20+ ft)","avg ft")}${tile(lagLeave.length?pct(lagLeave.filter(x=>x<=3).length,lagLeave.length)+"%":"–","Lags inside 3 ft","")}${tile(cnt("lip"),"Lip outs","")}</div></div>`;
+  const tend=[];
+  h+=`<div class="card"><h3 style="margin-top:0">Make % by length</h3><table><tr><th class="l">Length</th><th>Putts</th><th>Made</th><th>You</th><th>Typical*</th><th>Short/Long</th></tr>`+PUTT_BUCKETS.map(([l,a,z,typ])=>{const b=sh.filter(s=>s.ft>=a&&s.ft<=z);if(!b.length)return "";const m=b.filter(s=>s.result==="holed").length;const ms=b.filter(s=>s.result!=="holed");const p=pct(m,b.length);
+    if(b.length>=8&&p<typ-12)tend.push({w:(typ-p)/100,t:`${l}: making ${p}% (typical ${typ}%)`,p:`${m} of ${b.length} holed.`,tip:a<=6?"Short putts are about a square face. Gate drill: two tees just wider than the putter head, 4 ft from the hole. Make 20 in a row before you leave.":"Mid-range putts: pick a spot a foot in front of the ball on your line and roll it over the spot. Commit to the speed so the ball would finish 12–18 inches past."});
+    return `<tr><td class="l">${l}</td><td>${b.length}</td><td>${m}</td><td style="${p<typ-12&&b.length>=5?"color:var(--bad);font-weight:700":p>=typ?"color:var(--acc);font-weight:700":""}">${p}%</td><td class="mut">${typ}%</td><td>${ms.length?pct(ms.filter(s=>s.result==="short").length,ms.length)+"/"+pct(ms.filter(s=>s.result==="long").length,ms.length):""}</td></tr>`}).join("")+`</table><div class="legend">*Typical = rough make rates for a mid-handicap amateur.</div></div>`;
+  if(miss.length>=6){
+    if(cnt("short")/miss.length>=0.6)tend.push({w:cnt("short")/miss.length,t:`${pct(cnt("short"),miss.length)}% of misses are short`,p:"Never up, never in. A putt that comes up short has zero chance.",tip:"Pick a target 17 inches past the hole and roll the ball to it. Ladder drill: putts from 10, 20, 30 ft, each must finish past the hole but within 3 ft."});
+    if(cnt("long")/miss.length>=0.5)tend.push({w:cnt("long")/miss.length,t:`${pct(cnt("long"),miss.length)}% of misses are long`,p:"You are hitting through the break and leaving long comebackers.",tip:"Make the backswing length control the distance and keep the same smooth tempo; do not hit at the ball. Practice lags to a towel laid just past the hole."});
+    const lr=cnt("left")+cnt("right");if(lr>=6&&Math.max(cnt("left"),cnt("right"))/lr>=0.65){const side=cnt("right")>cnt("left")?"right":"left";tend.push({w:.6,t:`Putts miss ${side} (${pct(Math.max(cnt("left"),cnt("right")),lr)}% of side misses)`,p:`${cnt("left")} left vs ${cnt("right")} right.`,tip:side==="right"?"Right misses mean the face is open at impact or you are aimed right. Check aim with a line on the ball pointed at a target 6 ft away, and let the putter release.":"Left misses mean a closed face or a pulled stroke. Keep your wrists quiet and hold your finish pointed at the target."})}}
+  if(lagLeave.length>=5&&mean(lagLeave)>4)tend.push({w:.5,t:`Lag putts leave ${r1(mean(lagLeave))} ft on average`,p:`From 20+ ft only ${pct(lagLeave.filter(x=>x<=3).length,lagLeave.length)}% finish inside 3 ft. That is where 3-putts come from.`,tip:"Lag drill: from 30–40 ft, try to stop 10 balls inside a 3-ft circle (lay a towel or putter-length circle). Look at the hole, not the ball, on a few practice strokes to calibrate speed."});
+  const grp=(arr,key)=>arr.map(([k,l])=>{const b=sh.filter(s=>s[key]===k&&s.ft<=15);return {l,n:b.length,p:pct(b.filter(s=>s.result==="holed").length,b.length)}}).filter(r=>r.n);
+  const br=grp(BREAKS,"brk"),sl=grp(SLOPES,"slope");
+  const lr=br.filter(r=>r.n>=6);if(lr.length>=2){const a=lr.reduce((x,y)=>x.p<y.p?x:y),b=lr.reduce((x,y)=>x.p>y.p?x:y);if(b.p-a.p>=20)tend.push({w:(b.p-a.p)/100,t:`Weaker on ${a.l.toLowerCase()} putts`,p:`${a.p}% made vs ${b.p}% on ${b.l.toLowerCase()} (putts 15 ft and in).`,tip:"Spend part of every session on that break. Most golfers under-read break: play more break and hit it softer."})}
+  const t2=(title,rows)=>rows.length?`<div class="card"><h3 style="margin-top:0">${title} <span class="mut">(15 ft and in)</span></h3>`+rows.map(r=>`<div class="bar"><span class="l">${r.l}</span><span class="t"><i style="width:${r.p}%"></i></span><span class="v">${r.p}% · ${r.n}</span></div>`).join("")+`</div>`:"";
+  return h.replace(/(<\/div><\/div>)$/,"$1")+`<div class="card"><h3 style="margin-top:0">🎯 Tendencies</h3>${tendencyCards(tend)}</div>`+t2("By break",br)+t2("By slope",sl);
+}
 
 /* ---------- boot ---------- */
 render();
