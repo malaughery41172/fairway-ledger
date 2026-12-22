@@ -1,5 +1,5 @@
 // Fairway Ledger service worker: network-first for same-origin GETs, cache fallback for offline use on the course.
-const CACHE_NAME = 'fairway-ledger-v11';
+const CACHE_NAME = 'fairway-ledger-v12';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(['./', './index.html', './manifest.json', './icons/icon-192x192.png'])).then(() => self.skipWaiting()));
 });
