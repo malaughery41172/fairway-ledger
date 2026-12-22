@@ -129,7 +129,7 @@ svg text{font-size:10px;fill:var(--mut)}
 <div id="toastHost"></div>
 <input type="file" id="importFile" accept=".json" style="display:none">
 <script>
-const BUILD = "v7 · 2026-12-21";
+const BUILD = "v8 · 2026-12-21";
 const KEY = "fairwayLedger.v1";
 const HOME_COURSES = /*COURSES*/[];
 
@@ -249,6 +249,7 @@ function fmtToPar(d){return d===0?"E":d>0?"+"+d:String(d)}
 function isGood(s){
   if(s.gd===true)return true; if(s.gd===false)return false;
   const c=clubById(s.club); if(!c||isPutter(c))return false;
+  if(s.kind&&(s.from==="sand"||s.from==="trees"))return false;
   return s.full!==false&&GOOD_QUAL[s.quality]&&OK_SHAPE[s.shape]&&!PEN_RESULTS[s.result]&&s.dist>0;
 }
 const pad=(x,n)=>String(x||0).padStart(n||15,"0");
@@ -256,6 +257,7 @@ function clubShots(clubId,withRange){
   const out=[];
   S.rounds.forEach(r=>{const k=r.date+pad(r.created);(r.holes||[]).forEach((h,hi)=>(h.shots||[]).forEach((s,si)=>{if(s.club===clubId)out.push({s,k:k+pad(hi*30+si,4),src:"course"})}))});
   if(withRange!==false&&S.settings.rangeInAvg!==false)(S.practice||[]).filter(p=>p.type==="range").forEach(p=>p.shots.forEach((s,i)=>{if(s.club===clubId)out.push({s,k:p.date+pad(s.t||p.created),src:"range"})}));
+  (S.practice||[]).filter(p=>p.type==="scramble").forEach(p=>p.shots.forEach(s=>{if(s.club===clubId&&s.kind==="range")out.push({s,k:p.date+pad(s.t||p.created),src:"course"})}));
   out.sort((a,b)=>a.k.localeCompare(b.k));
   return out;
 }
@@ -782,7 +784,11 @@ function wipeAll(){const g=curG();if(!confirm(`Erase ${g.name}'s bag, rounds, pr
 /* ---------- PRACTICE (range, chipping, putting) ---------- */
 const P_TYPES={range:{ic:"🎯",name:"Driving range",short:"Range",desc:"Log carry, ball flight, strike and where it finished off line. Good full swings feed your bag yardages."},
   chip:{ic:"🏳️",name:"Chipping",short:"Chipping",desc:"Log club, lie, shot type, strike and how far from the pin it finished."},
-  putt:{ic:"🕳️",name:"Putting green",short:"Putting",desc:"Log putt length, break, slope and the result."}};
+  putt:{ic:"🕳️",name:"Putting green",short:"Putting",desc:"Log putt length, break, slope and the result."},
+  scramble:{ic:"🤝",name:"Scramble / casual round",short:"On course",desc:"No score kept. Log only the shots you hit: full shots, chips and putts. They feed your yardages and practice stats."}};
+const SCR_MODES=[["range","🏌️ Full shot"],["chip","🏳️ Chip"],["putt","🕳️ Putt"]];
+const SCR_LIES=[["tee","Tee"],["fairway","Fairway"],["rough","Rough"],["sand","Sand"],["trees","Trees"]];
+function kindOf(p){return p.type==="scramble"?(S.ui.scrMode||"range"):p.type}
 const OFFLINE=[["-25","Way L"],["-15","L 15"],["-5","L 5"],["0","On line"],["5","R 5"],["15","R 15"],["25","Way R"]];
 const CHIP_LIES=[["fringe","Fringe"],["fairway","Fairway"],["rough","Rough"],["deep","Deep rough"],["sand","Bunker"],["tight","Tight/hardpan"]];
 const CHIP_TYPES=[["chip","Chip"],["pitch","Pitch"],["bump","Bump & run"],["flop","Flop"],["blast","Bunker blast"]];
@@ -833,15 +839,19 @@ function pNum(type,k,ph,val){return `<input type="number" inputmode="decimal" id
 function pReady(type){const d=pDraft(type);if(type==="range")return d.club&&(d.dist>0||d.quality==="whiff");if(type==="chip")return d.club&&d.yds>0&&(d.leave!==""&&d.leave!=null);return d.ft>0&&d.result}
 function pCheck(type){const b=document.getElementById("pSave");if(b)b.disabled=!pReady(type)}
 function renderPSession(p){
-  const d=pDraft(p.type);const T=P_TYPES[p.type];
+  const K=kindOf(p);const d=pDraft(K);const T=P_TYPES[p.type];const scr=p.type==="scramble";
   let h=`<div class="card"><div class="row"><span style="font-size:24px">${T.ic}</span><div class="sp"><b>${T.name}</b><div class="mut">${p.date} · ${p.shots.length} shot${p.shots.length===1?"":"s"}</div></div><button class="btn sm" onclick="S.ui.pview={type:'${p.type}',sid:'${p.id}'};S.ui.pscope='session';save();render()">📊</button><button class="btn sm pri" onclick="endPractice()">End session</button></div></div><div class="card">`;
-  if(p.type==="range"){
+  if(scr)h+=`<div class="seg" style="display:flex;margin-bottom:6px">${SCR_MODES.map(([k,l])=>`<button style="flex:1" class="${K===k?"on":""}" onclick="S.ui.scrMode='${k}';save();render()">${l}</button>`).join("")}</div><div class="legend" style="margin-bottom:4px">Log only your own shots. Nothing here counts toward a score or your handicap.</div>`;
+  if(K==="range"){
     h+=`<label class="f">Club</label><div class="grid">`+S.bag.filter(c=>!isPutter(c)).map(c=>`<span class="chip ${d.club===c.id?"on":""}" onclick="pSet('range','club','${c.id}')">${esc(clubShort(c.name))}</span>`).join("")+`</div>`;
-    h+=`<label class="f">Carry (yards)</label><div class="row">${pNum("range","dist","yds",d.dist)}<label class="row" style="gap:6px;font-size:14px"><input type="checkbox" style="width:20px;height:20px" ${d.full!==false?"checked":""} onchange="pDraft('range').full=this.checked;save()"> Full swing</label></div>`;
+    if(scr)h+=`<label class="f">Hitting from</label>`+pChips("range","from",SCR_LIES,d.from||"fairway");
+    h+=`<label class="f">${scr?"Distance (yards)":"Carry (yards)"}</label><div class="row">${pNum("range","dist","yds",d.dist)}${scr?`<button class="btn sm ${S.ui.pgps?"pri":""}" onclick="pGpsTap()">${S.ui.pgps?"📍 I'm at my ball":"📍 GPS: mark start"}</button>`:""}<label class="row" style="gap:6px;font-size:14px"><input type="checkbox" style="width:20px;height:20px" ${d.full!==false?"checked":""} onchange="pDraft('range').full=this.checked;save()"> Full swing</label></div>`;
+    if(scr&&S.ui.pgps)h+=`<div class="mut" style="margin-top:4px">Start marked. Hit, walk to <b>your</b> ball (even if the team plays another), tap <b>I'm at my ball</b>. <a href="#" onclick="S.ui.pgps=null;save();render();return false">cancel</a></div>`;
+    if(scr)h+=`<div class="row" style="margin-top:6px;font-size:14px"><span>🎯 Laser to pin:</span><input type="number" inputmode="numeric" id="plzB" placeholder="before" style="width:84px" value="${d.lzB||""}" oninput="pLzInput()"><span>→</span><input type="number" inputmode="numeric" id="plzA" placeholder="after" style="width:84px" value="${d.lzA||""}" oninput="pLzInput()"><span id="plzOut" class="mut">${d.lzB&&d.lzA&&d.lzB>d.lzA?"= "+(d.lzB-d.lzA)+" yds":""}</span></div>`;
     h+=`<label class="f">Ball flight</label>`+pChips("range","shape",SHAPES,d.shape,k=>OK_SHAPE[k]?"":"warn");
     h+=`<label class="f">Finished off line (yards)</label>`+pChips("range","off",OFFLINE,d.off);
     h+=`<label class="f">Strike</label>`+pChips("range","quality",QUALS,d.quality,k=>BADQ[k]?"bad":"");
-  } else if(p.type==="chip"){
+  } else if(K==="chip"){
     h+=`<label class="f">Club</label><div class="grid">`+S.bag.map(c=>`<span class="chip ${d.club===c.id?"on":""}" onclick="pSet('chip','club','${c.id}')">${esc(clubShort(c.name))}</span>`).join("")+`</div>`;
     h+=`<label class="f">Distance to pin (yards)</label>${pNum("chip","yds","yds",d.yds)}`;
     h+=`<label class="f">Lie</label>`+pChips("chip","lie",CHIP_LIES,d.lie);
@@ -856,19 +866,20 @@ function renderPSession(p){
     h+=`<label class="f">Result <span class="mut">(Holed saves right away)</span></label>`+pChips("putt","result",P_RESULTS,d.result,k=>k==="holed"?"":"warn");
     if(d.result&&d.result!=="holed")h+=`<label class="f">Left it (feet from hole, optional)</label>${pNum("putt","leave","ft",d.leave)}`;
   }
-  h+=`<button class="btn pri big" id="pSave" style="margin-top:12px" ${pReady(p.type)?"":"disabled"} onclick="savePShot()">Save shot</button>`;
-  h+=`<div class="mut" style="margin-top:4px">${p.type==="putt"?"Length, break and slope stay set for the next putt.":p.type==="chip"?"Club, distance, lie and shot stay set for the next ball.":"Club and full-swing setting stay set for the next ball. Off-line follows the ball flight unless you pick it."}</div></div>`;
+  h+=`<button class="btn pri big" id="pSave" style="margin-top:12px" ${pReady(K)?"":"disabled"} onclick="savePShot()">Save shot</button>`;
+  h+=`<div class="mut" style="margin-top:4px">${K==="putt"?"Length, break and slope stay set for the next putt.":K==="chip"?"Club, distance, lie and shot stay set for the next ball.":"Club and full-swing setting stay set for the next ball. Off-line follows the ball flight unless you pick it."}</div></div>`;
   // live mini summary + recent shots
   const recent=p.shots.slice(-8).reverse();
-  if(recent.length){h+=`<div class="card"><h3 style="margin-top:0">This session</h3>${pMiniSummary(p)}`+recent.map(s=>`<div class="shot"><div class="d">${pShotLine(p.type,s)}</div><button class="x" onclick="delPShot('${s.id}')">✕</button></div>`).join("")+`</div>`}
+  if(recent.length){h+=`<div class="card"><h3 style="margin-top:0">This session</h3>${pMiniSummary(p)}`+recent.map(s=>`<div class="shot"><div class="d">${scr?(s.kind==="range"?"🏌️ ":s.kind==="chip"?"🏳️ ":"🕳️ "):""}${pShotLine(s.kind||p.type,s)}</div><button class="x" onclick="delPShot('${s.id}')">✕</button></div>`).join("")+`</div>`}
   return h;
 }
 function pShotLine(type,s){
-  if(type==="range")return `<b>${esc(clubShort(clubName(s)))}</b> ${s.dist} yds · <span class="tag ${OK_SHAPE[s.shape]?"":"warn"}">${lbl(SHAPES,s.shape)}</span><span class="tag">${lbl(OFFLINE,String(s.off))}</span><span class="tag ${BADQ[s.quality]?"bad":"good"}">${lbl(QUALS,s.quality)}</span>${s.full===false?'<span class="tag">partial</span>':""}`;
+  if(type==="range")return `<b>${esc(clubShort(clubName(s)))}</b>${s.from?` <span class="mut">from ${lbl(SCR_LIES,s.from).toLowerCase()}</span>`:""} ${s.dist} yds${s.gps?" 📍":""} · <span class="tag ${OK_SHAPE[s.shape]?"":"warn"}">${lbl(SHAPES,s.shape)}</span><span class="tag">${lbl(OFFLINE,String(s.off))}</span><span class="tag ${BADQ[s.quality]?"bad":"good"}">${lbl(QUALS,s.quality)}</span>${s.full===false?'<span class="tag">partial</span>':""}`;
   if(type==="chip")return `<b>${esc(clubShort(clubName(s)))}</b> ${s.yds} yds · ${lbl(CHIP_LIES,s.lie)} · ${lbl(CHIP_TYPES,s.kind)} → <b>${s.leave===0?"Holed!":s.leave+" ft"}</b> <span class="tag ${BADQ[s.quality]?"bad":"good"}">${lbl(CHIP_QUALS,s.quality)}</span>${s.miss?`<span class="tag">${lbl(CHIP_MISS,s.miss)}</span>`:""}`;
   return `<b>${s.ft} ft</b> · ${lbl(BREAKS,s.brk)} · ${lbl(SLOPES,s.slope)} → <b>${lbl(P_RESULTS,s.result)}</b>${s.leave?` (${s.leave} ft left)`:""}`;
 }
 function pMiniSummary(p){
+  if(p.type==="scramble"){const n=k=>p.shots.filter(s=>s.kind===k).length;return `<div class="mut" style="margin-bottom:6px">${n("range")} full shots · ${n("chip")} chips · ${n("putt")} putts</div>`}
   const sh=p.shots;
   if(p.type==="range"){const d=pDraft("range");const c=d.club;const cs=sh.filter(s=>s.club===c);if(!cs.length)return "";const g=cs.filter(isGood).map(s=>s.dist);
     return `<div class="mut" style="margin-bottom:6px">${esc(clubName({club:c}))} today: ${cs.length} balls${g.length?` · good-swing avg <b>${Math.round(mean(g))}</b> yds`:""} · straight ${pct(cs.filter(s=>s.shape==="straight").length,cs.length)}% · mishits ${pct(cs.filter(s=>BADQ[s.quality]).length,cs.length)}%</div>`}
@@ -876,33 +887,45 @@ function pMiniSummary(p){
   const m=sh.filter(s=>s.result==="holed").length;return `<div class="mut" style="margin-bottom:6px">Made ${m} of ${sh.length} (${pct(m,sh.length)}%)</div>`;
 }
 function savePShot(){
-  const p=pActive();if(!p||!pReady(p.type))return;const d=pDraft(p.type);let s;
-  if(p.type==="range"){const c=clubById(d.club);s={id:uid("q"),t:Date.now(),club:d.club,clubName:c?c.name:"",dist:+d.dist||0,shape:d.shape,quality:d.quality,off:+d.off||0,full:d.full!==false};Object.assign(d,{dist:"",shape:"straight",quality:"good",off:"0",offSet:false})}
-  else if(p.type==="chip"){const c=clubById(d.club);s={id:uid("q"),t:Date.now(),club:d.club,clubName:c?c.name:"",yds:+d.yds,lie:d.lie,kind:d.kind,quality:d.quality,leave:+d.leave,miss:d.miss||null};Object.assign(d,{quality:"good",leave:"",miss:null})}
+  const p=pActive();const K=p&&kindOf(p);if(!p||!pReady(K))return;const d=pDraft(K);let s;
+  if(K==="range"){const c=clubById(d.club);s={id:uid("q"),t:Date.now(),club:d.club,clubName:c?c.name:"",dist:+d.dist||0,shape:d.shape,quality:d.quality,off:+d.off||0,full:d.full!==false};
+    if(p.type==="scramble"){s.from=d.from||"fairway";if(d.gpsM)s.gps=1;if(d.lzB)s.lzB=+d.lzB;if(d.lzA)s.lzA=+d.lzA;S.ui.pgps=null;if(s.from==="sand"||s.from==="trees")d.from="fairway"}
+    Object.assign(d,{dist:"",shape:"straight",quality:"good",off:"0",offSet:false,gpsM:false,lzB:"",lzA:""})}
+  else if(K==="chip"){const c=clubById(d.club);s={id:uid("q"),t:Date.now(),club:d.club,clubName:c?c.name:"",yds:+d.yds,lie:d.lie,kind:d.kind,quality:d.quality,leave:+d.leave,miss:d.miss||null};Object.assign(d,{quality:"good",leave:"",miss:null})}
   else{s={id:uid("q"),t:Date.now(),ft:+d.ft,brk:d.brk,slope:d.slope,result:d.result,leave:d.leave===""?null:+d.leave};Object.assign(d,{result:null,leave:""})}
+  if(p.type==="scramble")s.kind=K;
   p.shots.push(s);save();render();
-  const f=document.getElementById(p.type==="range"?"pn_dist":p.type==="chip"?"pn_leave":"pn_ft");if(f&&p.type!=="putt")f.focus();
+  const f=document.getElementById(K==="range"?"pn_dist":K==="chip"?"pn_leave":"pn_ft");if(f&&K!=="putt"&&p.type!=="scramble")f.focus();
 }
+function pGpsTap(){if(!navigator.geolocation){toast("GPS is not available on this device");return}if(gpsBusy)return;
+  gpsFix(pt=>{const d=pDraft("range");if(!S.ui.pgps){S.ui.pgps=pt;save();render();toast(`Start marked (±${Math.round(pt.acc*1.09)} yds)`)}
+    else{const y=Math.round(hav(S.ui.pgps,pt)*1.09361);const err=Math.round(Math.sqrt(S.ui.pgps.acc**2+pt.acc**2)*1.09361);d.dist=y;d.gpsM=true;S.ui.pgps=null;save();render();toast(`Measured ${y} yds (±${err})`)}})}
+function pLzInput(){const d=pDraft("range");const b=+document.getElementById("plzB").value||0,a=+document.getElementById("plzA").value||0;d.lzB=b||"";d.lzA=a||"";const o=document.getElementById("plzOut");
+  if(b&&a&&b>a){d.dist=b-a;document.getElementById("pn_dist").value=d.dist;o.textContent="= "+(b-a)+" yds"}else o.textContent="";save();pCheck("range")}
 function delPShot(id){const p=pActive();const i=p.shots.findIndex(s=>s.id===id);if(i<0)return;const [s]=p.shots.splice(i,1);save();render();toast("Shot deleted",()=>{p.shots.splice(i,0,s);save();render()})}
 
 /* --- practice stats --- */
 function pShotsInScope(type){
   const v=S.ui.pview,sc=S.ui.pscope||"100";
-  if(sc==="session"&&v.sid){const p=S.practice.find(x=>x.id===v.sid);return p?p.shots.slice():[]}
-  const all=[];S.practice.filter(p=>p.type===type).forEach(p=>p.shots.forEach(s=>all.push(Object.assign({_d:p.date},s))));
+  const src=S.ui.psrc||"all";
+  if(sc==="session"&&v.sid){const p=S.practice.find(x=>x.id===v.sid);return p?p.shots.filter(s=>p.type!=="scramble"||s.kind===type):[]}
+  const all=[];S.practice.forEach(p=>{const scr=p.type==="scramble";if(!(p.type===type&&src!=="course")&&!(scr&&src!=="practice"))return;p.shots.forEach(s=>{if(scr&&s.kind!==type)return;all.push(Object.assign({_d:p.date},s))})});
   all.sort((a,b)=>(a.t||0)-(b.t||0));
   return all; // windowing is applied per club (range/chip) or overall (putt) by the caller
 }
 function lastN(arr){const sc=S.ui.pscope||"100";if(sc==="session"||sc==="all")return arr;return arr.slice(-(+sc))}
 function setPScope(k){S.ui.pscope=k;if(k!=="session")S.ui.pwin=k;save();render()}
 function renderPStats(){
-  const v=S.ui.pview,T=P_TYPES[v.type];const sc=S.ui.pscope||"100";
+  const v=S.ui.pview,T=P_TYPES[v.type];const sc=S.ui.pscope||"100";const scr=v.type==="scramble";const K=scr?(S.ui.scrStat||"range"):v.type;
   const ses=v.sid?S.practice.find(x=>x.id===v.sid):null;
   let h=`<div class="row" style="margin-bottom:8px"><button class="btn sm" onclick="S.ui.pview=null;save();render()">◀ ${pActive()?"Back to session":"Practice"}</button><span class="sp"></span>${ses&&ses.id!==S.ui.pActive?`<button class="btn sm danger" onclick="delPractice('${ses.id}')">Delete session</button>`:""}</div>`;
-  h+=`<div class="card"><h2 style="margin:0 0 6px">${T.ic} ${T.name} stats</h2><div class="mut" style="margin-bottom:6px">Use the most recent</div><div class="seg" style="flex-wrap:wrap">${ses?`<button class="${sc==="session"?"on":""}" onclick="setPScope('session')">This session</button>`:""}${WINDOWS.map(([k,l])=>`<button class="${sc===k?"on":""}" onclick="setPScope('${k}')">${l}</button>`).join("")}</div><div class="legend" style="margin-top:4px">${sc==="session"?"Only this session ("+(ses?ses.date:"")+").":sc==="all"?"Every shot you have logged.":`Last ${sc} shots${v.type==="putt"?"":" per club"}, so the numbers move as you improve.`}</div></div>`;
-  const shots=pShotsInScope(v.type);
-  if(!shots.length)return h+`<div class="card empty">No shots logged yet.</div>`;
-  return h+(v.type==="range"?rangeStats(shots):v.type==="chip"?chipStats(shots):puttStats(shots));
+  h+=`<div class="card"><h2 style="margin:0 0 6px">${T.ic} ${T.name} stats</h2><div class="mut" style="margin-bottom:6px">Use the most recent</div><div class="seg" style="flex-wrap:wrap">${ses?`<button class="${sc==="session"?"on":""}" onclick="setPScope('session')">This session</button>`:""}${WINDOWS.map(([k,l])=>`<button class="${sc===k?"on":""}" onclick="setPScope('${k}')">${l}</button>`).join("")}</div><div class="legend" style="margin-top:4px">${sc==="session"?"Only this session ("+(ses?ses.date:"")+").":sc==="all"?"Every shot you have logged.":`Last ${sc} shots${K==="putt"?"":" per club"}, so the numbers move as you improve.`}</div>`;
+  if(scr)h+=`<div class="seg" style="display:flex;margin-top:8px">${SCR_MODES.map(([k,l])=>`<button style="flex:1" class="${K===k?"on":""}" onclick="S.ui.scrStat='${k}';save();render()">${l}</button>`).join("")}</div>`;
+  else if(S.practice.some(p=>p.type==="scramble"&&p.shots.some(s=>s.kind===K)))h+=`<div class="mut" style="margin:8px 0 4px">Shots from</div><div class="seg">${[["all","Practice + on course"],["practice","Practice only"],["course","On course only"]].map(([k,l])=>`<button class="${(S.ui.psrc||"all")===k?"on":""}" onclick="S.ui.psrc='${k}';save();render()">${l}</button>`).join("")}</div>`;
+  h+=`</div>`;
+  const prev=S.ui.psrc;if(scr)S.ui.psrc="course";const shots=pShotsInScope(K);if(scr)S.ui.psrc=prev;
+  if(!shots.length)return h+`<div class="card empty">No ${scr?lbl(SCR_MODES,K).slice(3).toLowerCase()+" ":""}shots logged yet.</div>`;
+  return h+(K==="range"?rangeStats(shots):K==="chip"?chipStats(shots):puttStats(shots));
 }
 function tendencyCards(list){if(!list.length)return `<div class="strength">No strong tendencies in this sample. Keep logging.</div>`;return list.sort((a,b)=>b.w-a.w).slice(0,6).map((t,i)=>`<div class="focus ${i<2?"top":""}"><div class="h"><span>${esc(t.t)}</span></div><p>${esc(t.p)}</p>${t.tip?`<div class="tip">💡 ${esc(t.tip)}</div>`:""}</div>`).join("")}
 function shapeBars(sh,n){return SHAPES.filter(([k])=>sh[k]).map(([k,l])=>`<div class="bar"><span class="l">${l}</span><span class="t"><i style="width:${pct(sh[k],n)}%;${OK_SHAPE[k]?"":"background:var(--warn)"}"></i></span><span class="v">${pct(sh[k],n)}%</span></div>`).join("")}
