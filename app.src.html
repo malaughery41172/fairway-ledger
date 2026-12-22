@@ -129,7 +129,7 @@ svg text{font-size:10px;fill:var(--mut)}
 <div id="toastHost"></div>
 <input type="file" id="importFile" accept=".json" style="display:none">
 <script>
-const BUILD = "v6 · 2026-12-21";
+const BUILD = "v7 · 2026-12-21";
 const KEY = "fairwayLedger.v1";
 const HOME_COURSES = /*COURSES*/[];
 
@@ -446,6 +446,8 @@ function newDraft(r,h){
   if(from==="green"){const p=S.bag.find(isPutter);if(p)d.club=p.id}
   // OB/lost: re-hit with the same club by default
   if(last&&(last.result==="ob"||last.result==="lost"))d.club=last.club;
+  // laser: the "before" distance is where the last shot finished (or the same spot after OB/lost)
+  if(last&&from!=="green"){const b=(last.result==="ob"||last.result==="lost")?last.lzB:last.lzA;if(b)d.lzB=b}
   return d;
 }
 function curHole(r){return r.holes[Math.min(S.ui.hole,r.holes.length-1)]}
@@ -491,9 +493,11 @@ function shotPanel(r,h,d){
   o+=`<label class="f">Club${sugg?` <span style="color:var(--acc)">· ~${sugg.rem} yds ${first?"":"to go (est.)"} → ${esc(sugg.c.name)} (your avg ${sugg.avg})</span>`:""}</label>`;
   o+=S.bag.length?`<div class="grid">`+S.bag.map(c=>`<span class="chip ${d.club===c.id?"on":""} ${sugg&&sugg.c.id===c.id&&d.club!==c.id?"sugg":""}" onclick="dSet_club('${c.id}')">${esc(clubShort(c.name))}</span>`).join("")+`</div>`:`<div class="mut">Your bag is empty. <a href="#" onclick="setTab('bag');return false">Add clubs</a>.</div>`;
   o+=`<label class="f">${putt?"Putt length (feet)":"Distance hit (yards)"}</label><div class="row"><input type="number" inputmode="numeric" id="dDist" value="${d.dist}" placeholder="${putt?"ft":"yds"}" oninput="S.ui.draft.dist=this.value===''?'':+this.value;save()">`;
-  if(!putt){const g=S.ui.gps;o+=`<button class="btn sm" onclick="gpsTap()">${g?"📍 I'm at my ball":"📍 GPS measure"}</button>`;if(g)o+=`<span class="mut">Start marked. Walk to your ball, then tap.</span> <a href="#" onclick="S.ui.gps=null;save();render();return false">cancel</a>`;
+  if(!putt){const g=S.ui.gps;o+=`<button class="btn sm ${g?"pri":""}" onclick="gpsTap()">${g?"📍 I'm at my ball":"📍 GPS: mark start"}</button>`;
     o+=`<label class="row" style="gap:6px;font-size:14px"><input type="checkbox" style="width:20px;height:20px" ${d.full!==false?"checked":""} onchange="S.ui.draft.full=this.checked;save()"> Full swing</label>`}
   o+=`</div>`;
+  if(!putt&&S.ui.gps)o+=`<div class="mut" style="margin-top:4px">${S.ui.gps.chained?"Start = where your last ball stopped.":"Start marked."} Hit, walk to your ball, tap <b>I'm at my ball</b>. <a href="#" onclick="gpsRemark();return false">Re-mark start here</a> · <a href="#" onclick="S.ui.gps=null;save();render();return false">cancel</a></div>`;
+  if(!putt)o+=`<div class="row" style="margin-top:6px;font-size:14px"><span>🎯 Laser to pin:</span><input type="number" inputmode="numeric" id="lzB" placeholder="before" style="width:84px" value="${d.lzB||""}" oninput="lzInput()"><span>→</span><input type="number" inputmode="numeric" id="lzA" placeholder="after" style="width:84px" value="${d.lzA||""}" oninput="lzInput()"><span id="lzOut" class="mut">${d.lzB&&d.lzA&&d.lzB>d.lzA?"= "+(d.lzB-d.lzA)+" yds":""}</span></div><div class="legend">Laser the flag before you hit and again from where the ball stopped. Accurate when the shot was hit at the flag.</div>`;
   if(!putt){
     o+=`<label class="f">Ball flight</label>`+chipRow(SHAPES,d.shape,"dSet_shape",k=>OK_SHAPE[k]?"":"warn");
     o+=`<label class="f">Strike</label>`+chipRow(QUALS,d.quality,"dSet_quality",k=>BADQ[k]?"bad":"");
@@ -520,9 +524,18 @@ function saveShot(){
   const r=activeRound(),h=curHole(r),d=S.ui.draft;if(!d.club||!d.result)return;
   const c=clubById(d.club);
   const shot={id:S.ui.editShot||uid("s"),club:d.club,clubName:c?c.name:"",from:d.from,dist:d.dist===""?0:+d.dist,full:d.full!==false,shape:d.from==="green"?null:d.shape,quality:d.from==="green"?null:d.quality,result:d.result,pen:d.pen||0};
+  if(d.lzB)shot.lzB=+d.lzB;if(d.lzA)shot.lzA=+d.lzA;if(d.gpsM)shot.gps=1;
+  const wasEdit=!!S.ui.editShot;
   if(S.ui.editShot){const i=h.shots.findIndex(s=>s.id===S.ui.editShot);if(i>=0){shot.gd=h.shots[i].gd;h.shots[i]=shot}S.ui.editShot=null}
   else h.shots.push(shot);
-  S.ui.draft=Object.assign(newDraft(r,h),{hole:h.n,rid:r.id});S.ui.gps=null;save();render();
+  if(!wasEdit){ // one-tap GPS: the spot where this ball stopped becomes the next shot's start
+    const res=shot.result;
+    if(res==="holed"||res==="green"||d.from==="green")S.ui.gps=null;
+    else if(res==="ob"||res==="lost"){if(d.gpsM&&S.ui.gpsLast)S.ui.gps=Object.assign({},S.ui.gpsLast.start,{chained:true})}
+    else if(res==="water"||res==="unplay")S.ui.gps=null;
+    else if(!d.gpsM)S.ui.gps=null;
+  }
+  S.ui.draft=Object.assign(newDraft(r,h),{hole:h.n,rid:r.id});save();render();
   if(shot.result==="holed"){const cc=holeCalc(h);toast(`Hole ${h.n}: ${cc.score} (${scoreName(cc.score-h.par)})`)}
 }
 function addPenaltyOnly(){const r=activeRound(),h=curHole(r);const last=h.shots[h.shots.length-1];if(!last)return;last.pen=(last.pen||0)+1;save();render();toast("Added 1 penalty stroke to shot "+h.shots.length,()=>{last.pen--;save();render()})}
@@ -567,8 +580,12 @@ function gpsTap(){
   if(gpsBusy)return;
   gpsFix(pt=>{
     if(!S.ui.gps){S.ui.gps=pt;save();render();toast(`Start marked (±${Math.round(pt.acc*1.09)} yds). Hit, walk to your ball, tap again.`)}
-    else{const y=Math.round(hav(S.ui.gps,pt)*1.09361);const err=Math.round(Math.sqrt(S.ui.gps.acc**2+pt.acc**2)*1.09361);S.ui.draft.dist=y;S.ui.gps=null;save();render();toast(`Measured ${y} yds (±${err})`)}});
+    else{const y=Math.round(hav(S.ui.gps,pt)*1.09361);const err=Math.round(Math.sqrt(S.ui.gps.acc**2+pt.acc**2)*1.09361);S.ui.draft.dist=y;S.ui.draft.gpsM=true;
+      S.ui.gpsLast={start:S.ui.gps,end:pt};S.ui.gps=Object.assign({},pt,{chained:true});save();render();toast(`Measured ${y} yds (±${err}). Pick the result and save.`)}});
 }
+function gpsRemark(){if(gpsBusy)return;gpsFix(pt=>{S.ui.gps=pt;S.ui.draft.gpsM=false;save();render();toast(`Start re-marked (±${Math.round(pt.acc*1.09)} yds)`)})}
+function lzInput(){const d=S.ui.draft;const b=+document.getElementById("lzB").value||0,a=+document.getElementById("lzA").value||0;d.lzB=b||"";d.lzA=a||"";const o=document.getElementById("lzOut");
+  if(b&&a&&b>a){d.dist=b-a;document.getElementById("dDist").value=d.dist;o.textContent="= "+(b-a)+" yds"}else o.textContent="";save()}
 
 /* ---------- course search / manual ---------- */
 async function searchCourses(){
