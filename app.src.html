@@ -20,7 +20,9 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 #stickyHeader{flex:0 0 auto;background:var(--acc);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 0}
 .titlerow{display:flex;align-items:center;justify-content:space-between;max-width:640px;margin:0 auto}
 .titlerow h1{font-size:19px;margin:0;letter-spacing:.3px}
-.build{font-size:11px;opacity:.75}
+.build{font-size:11px;opacity:.75;margin-right:8px}
+.updbtn{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;cursor:pointer}
+@media (max-width:420px){.build{display:none}}
 .tabs{display:grid;grid-template-columns:repeat(5,1fr);max-width:640px;margin:6px auto 0}
 .tabs button{background:none;border:0;color:#d7ecdd;padding:6px 0 8px;font-size:12px;border-bottom:3px solid transparent;cursor:pointer}
 .tabs button .ic{display:block;font-size:20px;line-height:1.1}
@@ -113,14 +115,14 @@ svg text{font-size:10px;fill:var(--mut)}
 </head>
 <body>
 <div id="stickyHeader">
-  <div class="titlerow"><h1>⛳ Fairway Ledger</h1><span class="build" id="buildStamp"></span></div>
+  <div class="titlerow"><h1>⛳ Fairway Ledger</h1><span class="sp"></span><span class="build" id="buildStamp"></span><button id="updBtn" class="updbtn" onclick="checkUpdate(true)" title="Update app">🔄 Update</button></div>
   <div class="tabs" id="tabs"></div>
 </div>
 <div id="appScroll"><div class="wrap" id="page"></div></div>
 <div id="toastHost"></div>
 <input type="file" id="importFile" accept=".json" style="display:none">
 <script>
-const BUILD = "v2 · 2026-12-21";
+const BUILD = "v3 · 2026-12-21";
 const KEY = "fairwayLedger.v1";
 const HOME_COURSES = /*COURSES*/[];
 
@@ -673,7 +675,7 @@ function renderBag(){
       return `<tr><td class="l"><b>${esc(c.name)}</b></td><td>${p?"":`<input type="number" inputmode="numeric" value="${c.prior||""}" placeholder="yds" style="width:72px;padding:6px" onchange="setPrior('${c.id}',this.value)">`}</td><td>${p?"":d.avg?`<b>${d.avg}</b><div class="legend">${d.src}</div>`:"–"}</td><td>${d.n?d.lo+"–"+d.hi:""}</td><td>${p?"":d.n}</td><td><button class="x" onclick="removeClub('${c.id}')">✕</button></td></tr>`}).join("")+`</table></div>`;
   } else h+=`<div class="card empty">Your bag is empty. Tap the clubs you carry above.</div>`;
   h+=`<div class="card"><h3 style="margin-top:0">Data</h3><div class="mut">Everything is saved on this device only. Back up now and then.</div><div class="row" style="margin-top:8px"><button class="btn sm" onclick="exportData()">⬇ Export backup</button><button class="btn sm" onclick="document.getElementById('importFile').click()">⬆ Import backup</button></div>
-  <div class="row" style="margin-top:8px"><button class="btn sm" onclick="checkUpdate(true)">🔄 Check for updates</button><button class="btn sm danger" onclick="wipeAll()">Erase all data</button></div><div class="legend" style="margin-top:4px">Build ${BUILD}</div>
+  <div class="row" style="margin-top:8px"><button class="btn sm" onclick="checkUpdate(true)">🔄 Update app</button><button class="btn sm danger" onclick="wipeAll()">Erase all data</button></div><div class="legend" style="margin-top:4px">Build ${BUILD}</div>
   <div class="legend" style="margin-top:8px">Home course cards: ${esc(HOME_COURSES[0]?HOME_COURSES[0].source:"")}. Course search: OpenGolfAPI (© OpenStreetMap contributors, ODbL).</div></div>`;
   return h;
 }
@@ -692,15 +694,38 @@ function wipeAll(){if(!confirm("Erase your bag, all rounds and your handicap fro
 /* ---------- boot ---------- */
 render();
 if(location.protocol==="https:"&&"serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}));
+/* ---------- updates ----------
+   Auto: every time the app is opened (cold start or brought back to the screen) it checks the live
+   build and reloads itself if newer. All data is saved on every tap, so a reload loses nothing.
+   Manual: the 🔄 button in the header always does a clean reload of the newest version. */
+const IS_WEB=location.protocol==="https:";
+let lastCheck=0,updating=false;
+async function liveBuild(){const t=await (await fetch("index.html?v="+Date.now(),{cache:"no-store"})).text();const m=/const BUILD = "([^"]+)"/.exec(t);return m?m[1]:null}
 async function checkUpdate(manual){
-  if(location.protocol!=="https:"){if(manual)toast("Updates apply to the phone version only");return}
-  try{const t=await (await fetch("index.html?v="+Date.now(),{cache:"no-store"})).text();const m=/const BUILD = "([^"]+)"/.exec(t);
-    if(m&&m[1]!==BUILD){const h=document.getElementById("toastHost");h.innerHTML=`<div class="toast"><span>New version ${esc(m[1])} ready</span><button onclick="applyUpdate()">UPDATE NOW</button></div>`}
-    else if(manual)toast("You have the latest version")}catch(e){if(manual)toast("Could not check for updates")}
+  if(!IS_WEB){if(manual)toast("This is the PC test copy. The phone app updates itself.");return}
+  if(updating)return;
+  if(!manual&&Date.now()-lastCheck<15000)return;lastCheck=Date.now();
+  if(manual){const b=document.getElementById("updBtn");if(b)b.textContent="⏳"}
+  try{const live=await liveBuild();
+    if(live&&live!==BUILD){
+      // guard against a reload loop if the server briefly serves an older copy
+      if(!manual&&sessionStorage.getItem("fl.tried")===live){showUpdateBanner(live);return}
+      sessionStorage.setItem("fl.tried",live);applyUpdate(live);return}
+    if(manual){applyUpdate(BUILD,true);return}
+  }catch(e){if(manual){toast("No connection. Try again when you have signal.");const b=document.getElementById("updBtn");if(b)b.textContent="🔄"}}
 }
-async function applyUpdate(){try{const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)));const reg=await navigator.serviceWorker.getRegistration();if(reg)await reg.update()}catch(e){}location.replace(location.pathname+"?u="+Date.now())}
+function showUpdateBanner(v){document.getElementById("toastHost").innerHTML=`<div class="toast"><span>New version ${esc(v)} ready</span><button onclick="applyUpdate('${esc(v)}')">UPDATE NOW</button></div>`}
+async function applyUpdate(v,same){
+  updating=true;sessionStorage.setItem("fl.updated",same?"same":(v||""));
+  try{const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)));const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(reg)await reg.update()}catch(e){}
+  location.replace(location.pathname+"?u="+Date.now());
+}
+(function afterUpdate(){const u=sessionStorage.getItem("fl.updated");if(u==null)return;sessionStorage.removeItem("fl.updated");
+  if(u==="same")toast("Up to date · build "+BUILD);else{sessionStorage.removeItem("fl.tried");toast("Updated to build "+BUILD)}
+  if(/[?&]u=/.test(location.search))history.replaceState(null,"",location.pathname)})();
 checkUpdate();
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkUpdate()});
+window.addEventListener("pageshow",e=>{if(e.persisted)checkUpdate()});
 </script>
 </body>
 </html>
