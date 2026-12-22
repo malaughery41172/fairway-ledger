@@ -25,6 +25,8 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 @media (max-width:420px){.build{display:none}.titlerow h1{font-size:16px}}
 .gchip{margin-right:6px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gmenu{position:fixed;top:calc(env(safe-area-inset-top,0px) + 44px);right:10px;z-index:40;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.2);min-width:230px;overflow:hidden}
+.wmodal{position:fixed;inset:0;z-index:45;background:rgba(10,25,15,.45);align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 12px) 8px calc(env(safe-area-inset-bottom,0px) + 12px)}
+.wbox{background:#fff;border-radius:14px;padding:12px;width:100%;max-width:560px;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px);overflow-y:auto}
 .gm{padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer;font-size:15px}.gm:last-child{border-bottom:0}.gm.on{background:var(--soft);font-weight:700}
 .tabs{display:grid;grid-template-columns:repeat(6,1fr);max-width:640px;margin:6px auto 0}
 .tabs button{background:none;border:0;color:#d7ecdd;padding:6px 0 8px;font-size:12px;border-bottom:3px solid transparent;cursor:pointer}
@@ -123,10 +125,11 @@ svg text{font-size:10px;fill:var(--mut)}
 </div>
 <div id="appScroll"><div class="wrap" id="page"></div></div>
 <div id="gMenu" class="gmenu" style="display:none"></div>
+<div id="windModal" class="wmodal" style="display:none"></div>
 <div id="toastHost"></div>
 <input type="file" id="importFile" accept=".json" style="display:none">
 <script>
-const BUILD = "v5 · 2026-12-21";
+const BUILD = "v6 · 2026-12-21";
 const KEY = "fairwayLedger.v1";
 const HOME_COURSES = [{"id":"hills-signature","name":"The Hills (Signature)","club":"The Hills Country Club","city":"Lakeway, TX","home":true,"par":[5,3,4,4,4,4,3,4,5,4,5,3,4,3,4,4,5,4],"hcp":[11,15,1,13,5,7,9,3,17,4,8,10,18,12,14,6,16,2],"tees":[{"name":"Black","gender":"M","rating":75.7,"slope":144,"yards":[563,198,464,430,441,457,206,433,539,495,534,189,357,190,373,403,500,424],"total":7196},{"name":"Gold","gender":"M","rating":73.6,"slope":141,"yards":[496,185,435,412,425,415,181,409,516,429,519,173,346,185,363,385,477,405],"total":6756},{"name":"Gold/Blue","gender":"M","rating":72.6,"slope":140,"yards":[474,185,432,412,396,415,163,365,516,410,519,148,346,185,363,385,472,378],"total":6564},{"name":"Blue","gender":"M","rating":71.4,"slope":139,"yards":[474,169,432,385,396,372,163,365,498,410,499,148,316,162,298,374,472,378],"total":6311},{"name":"Blue/Copper","gender":"M","rating":69.6,"slope":133,"yards":[474,142,381,385,396,311,138,357,498,340,462,148,316,162,298,374,450,337],"total":5969},{"name":"Copper","gender":"M","rating":68.2,"slope":126,"yards":[417,142,381,353,352,311,138,357,462,340,462,126,293,140,244,354,450,337],"total":5659},{"name":"Silver","gender":"M","rating":66.2,"slope":115,"yards":[407,117,352,325,333,290,88,279,432,284,419,113,267,120,235,349,398,292],"total":5100},{"name":"Forward","gender":"M","rating":62.7,"slope":119,"yards":[305,78,269,225,229,242,86,241,340,284,361,54,200,122,240,319,336,249],"total":4180},{"name":"Black","gender":"F","rating":82.5,"slope":154,"yards":[563,198,464,430,441,457,206,433,539,495,534,189,357,190,373,403,500,424],"total":7196},{"name":"Gold","gender":"F","rating":80.1,"slope":150,"yards":[496,185,435,412,425,415,181,409,516,429,519,173,346,185,363,385,477,405],"total":6756},{"name":"Gold/Blue","gender":"F","rating":79.2,"slope":147,"yards":[474,185,432,412,396,415,163,365,516,410,519,148,346,185,363,385,472,378],"total":6564},{"name":"Blue","gender":"F","rating":77.8,"slope":145,"yards":[474,169,432,385,396,372,163,365,498,410,499,148,316,162,298,374,472,378],"total":6311},{"name":"Blue/Copper","gender":"F","rating":75.9,"slope":143,"yards":[474,142,381,385,396,311,138,357,498,340,462,148,316,162,298,374,450,337],"total":5969},{"name":"Copper","gender":"F","rating":73.9,"slope":142,"yards":[417,142,381,353,352,311,138,357,462,340,462,126,293,140,244,354,450,337],"total":5659},{"name":"Silver","gender":"F","rating":70.7,"slope":132,"yards":[407,117,352,325,333,290,88,279,432,284,419,113,267,120,235,349,398,292],"total":5100},{"name":"Forward","gender":"F","rating":65.9,"slope":123,"yards":[305,78,269,225,229,242,86,241,340,284,361,54,200,122,240,319,336,249],"total":4180}],"source":"TheGrint / GolfPass scorecards, Dec 2026"},{"id":"flintrock-falls","name":"Flintrock Falls","club":"The Hills Country Club","city":"Lakeway, TX","home":true,"par":[4,4,3,5,4,3,5,3,5,4,3,5,4,4,3,4,5,4],"hcp":[3,5,7,13,15,11,1,9,17,6,14,8,16,10,18,4,12,2],"tees":[{"name":"Black","gender":"M","rating":75.8,"slope":146,"yards":[424,427,232,549,394,195,515,215,584,399,173,551,370,450,173,414,527,459],"total":7051},{"name":"Gold","gender":"M","rating":74.5,"slope":144,"yards":[400,418,211,535,382,181,500,195,568,386,165,545,364,421,160,400,504,436],"total":6771},{"name":"Blue","gender":"M","rating":73.0,"slope":141,"yards":[378,397,200,510,371,168,490,170,547,365,147,522,346,393,143,385,484,403],"total":6419},{"name":"Blue/Copper","gender":"M","rating":71.8,"slope":138,"yards":[378,326,200,493,371,149,490,170,524,331,147,502,346,356,143,335,484,377],"total":6122},{"name":"Copper","gender":"M","rating":70.6,"slope":136,"yards":[350,326,168,493,360,149,480,141,524,331,135,502,263,356,130,335,451,377],"total":5871},{"name":"Silver","gender":"M","rating":66.8,"slope":128,"yards":[315,296,143,447,290,120,359,131,454,271,95,423,223,345,107,280,428,362],"total":5089},{"name":"Black","gender":"F","rating":83.1,"slope":155,"yards":[424,427,232,549,394,195,515,215,584,399,173,551,370,450,173,414,527,459],"total":7051},{"name":"Gold","gender":"F","rating":81.6,"slope":150,"yards":[400,418,211,535,382,181,500,195,568,386,165,545,364,421,160,400,504,436],"total":6771},{"name":"Blue","gender":"F","rating":79.6,"slope":146,"yards":[378,397,200,510,371,168,490,170,547,365,147,522,346,393,143,385,484,403],"total":6419},{"name":"Blue/Copper","gender":"F","rating":78.0,"slope":144,"yards":[378,326,200,493,371,149,490,170,524,331,147,502,346,356,143,335,484,377],"total":6122},{"name":"Copper","gender":"F","rating":76.6,"slope":142,"yards":[350,326,168,493,360,149,480,141,524,331,135,502,263,356,130,335,451,377],"total":5871},{"name":"Silver","gender":"F","rating":71.8,"slope":133,"yards":[315,296,143,447,290,120,359,131,454,271,95,423,223,345,107,280,428,362],"total":5089}],"source":"TheGrint / GolfPass scorecards, Dec 2026"},{"id":"live-oak","name":"Live Oak","club":"The Hills Country Club","city":"Lakeway, TX","home":true,"par":[4,5,4,3,4,4,5,3,4,4,4,3,4,5,4,3,5,4],"hcp":[3,9,11,17,1,7,5,15,13,12,8,16,10,4,14,18,2,6],"tees":[{"name":"Gold","gender":"M","rating":73.9,"slope":129,"yards":[415,536,413,147,371,412,560,157,360,360,365,207,389,530,356,217,554,459],"total":6808},{"name":"Blue","gender":"M","rating":72.1,"slope":126,"yards":[398,513,396,130,335,392,543,156,331,345,358,175,381,474,344,174,543,411],"total":6399},{"name":"Combo","gender":"M","rating":69.4,"slope":124,"yards":[350,513,386,130,335,268,496,156,312,336,358,118,381,474,344,174,474,274],"total":5879},{"name":"Copper","gender":"M","rating":68.7,"slope":120,"yards":[350,448,386,111,272,268,496,147,312,336,351,118,369,454,330,138,474,274],"total":5634},{"name":"Silver","gender":"M","rating":67.7,"slope":118,"yards":[340,439,378,102,270,234,491,138,297,320,340,100,354,442,314,131,469,263],"total":5422},{"name":"Gold","gender":"F","rating":81.1,"slope":138,"yards":[415,536,413,147,371,412,560,157,360,360,365,207,389,530,356,217,554,459],"total":6808},{"name":"Blue","gender":"F","rating":78.9,"slope":135,"yards":[398,513,396,130,335,392,543,156,331,345,358,175,381,474,344,174,543,411],"total":6399},{"name":"Combo","gender":"F","rating":76.0,"slope":128,"yards":[350,513,386,130,335,268,496,156,312,336,358,118,381,474,344,174,474,274],"total":5879},{"name":"Copper","gender":"F","rating":74.6,"slope":125,"yards":[350,448,386,111,272,268,496,147,312,336,351,118,369,454,330,138,474,274],"total":5634},{"name":"Silver","gender":"F","rating":73.5,"slope":122,"yards":[340,439,378,102,270,234,491,138,297,320,340,100,354,442,314,131,469,263],"total":5422}],"source":"TheGrint / GolfPass scorecards, Dec 2026"},{"id":"yaupon","name":"Yaupon","club":"The Hills Country Club","city":"Lakeway, TX","home":true,"par":[5,4,3,4,4,4,3,4,5,4,4,4,3,5,3,4,4,5],"hcp":[3,11,15,13,7,1,17,9,5,12,10,8,16,6,18,14,2,4],"tees":[{"name":"Gold","gender":"M","rating":72.5,"slope":135,"yards":[572,348,172,343,424,402,175,389,533,370,355,429,210,556,185,370,392,516],"total":6741},{"name":"Blue","gender":"M","rating":70.1,"slope":131,"yards":[554,327,134,331,393,377,153,336,495,346,313,334,176,541,174,345,367,470],"total":6166},{"name":"Combo","gender":"M","rating":67.6,"slope":126,"yards":[454,327,134,331,308,332,134,336,457,346,313,209,139,541,174,301,303,470],"total":5609},{"name":"Copper","gender":"M","rating":66.3,"slope":122,"yards":[454,298,96,318,308,332,134,298,457,318,301,209,139,431,136,301,303,404],"total":5237},{"name":"Silver","gender":"M","rating":65.1,"slope":116,"yards":[360,291,86,313,301,323,124,292,454,310,280,204,107,423,121,292,296,397],"total":4974},{"name":"Blue","gender":"F","rating":75.8,"slope":134,"yards":[554,327,134,331,393,377,153,336,495,346,313,334,176,541,174,345,367,470],"total":6166},{"name":"Copper","gender":"F","rating":72.0,"slope":124,"yards":[454,298,96,318,308,332,134,298,457,318,301,209,139,431,136,301,303,404],"total":5237},{"name":"Silver","gender":"F","rating":70.8,"slope":121,"yards":[360,291,86,313,301,323,124,292,454,310,280,204,107,423,121,292,296,397],"total":4974}],"source":"TheGrint / GolfPass scorecards, Dec 2026"}];
 
@@ -400,7 +403,7 @@ function renderPlay(){
 }
 function renderSetup(){
   const su=S.ui.setup;const idx=currentIndex();
-  let h=`<div class="card"><h2>Start a round</h2>`;
+  let h=`<div class="card"><div class="row"><h2 style="margin:0">Start a round</h2><span class="sp"></span><button class="btn sm" onclick="openWind()">💨 Wind check</button></div><div style="height:8px"></div>`;
   if(!S.bag.length)h+=`<div class="focus"><div class="h">Build your bag first</div><p>Add the clubs you carry so you can tap them on each shot.</p><button class="btn pri sm" onclick="setTab('bag')" style="margin-top:6px">Go to My Bag</button></div>`;
   h+=`<div class="row" style="margin-bottom:6px"><b>The Hills Country Club</b><span class="mut">Lakeway, TX</span><span class="sp"></span><div class="seg"><button class="${S.settings.gender==="M"?"on":""}" onclick="setGender('M')">Men</button><button class="${S.settings.gender==="F"?"on":""}" onclick="setGender('F')">Women</button></div></div>`;
   const list=HOME_COURSES.concat(S.customCourses);
@@ -453,7 +456,7 @@ function renderHole(r){
   const recv=strokesOn(r.ch,h.hcp);
   let out=`<div class="card"><div class="row"><b>${esc(r.courseName)}</b><span class="mut">${esc(r.teeName)} tees · ${r.rating}/${r.slope}${r.ch!=null?" · CH "+r.ch:""}</span><span class="sp"></span><span><b>${t.played?fmtToPar(t.gross-t.par):"E"}</b> <span class="mut">thru ${t.played}</span></span></div>`;
   out+=`<div class="holestrip">`+r.holes.map((x,i)=>{const cc=holeCalc(x);return `<div class="hs ${i===S.ui.hole?"cur":""} ${cc.done?scoreCls(cc.score-x.par):""}" onclick="goHole(${i})">${x.n}<b>${cc.done?cc.score:(x.shots.length?"·":"&nbsp;")}</b></div>`}).join("")+`</div></div>`;
-  out+=`<div class="card"><div class="holehead"><span class="hn">Hole ${h.n}</span><span>Par <b>${h.par}</b></span>${h.yds?`<span><b>${h.yds}</b> yds</span>`:""}<span class="mut">HCP ${h.hcp||"–"}${recv?` <span title="handicap strokes">${"<span class=dot></span>".repeat(recv)}</span>`:""}</span><span class="sp"></span><span>Strokes <b>${c.score}</b></span></div>`;
+  out+=`<div class="card"><div class="holehead"><span class="hn">Hole ${h.n}</span><span>Par <b>${h.par}</b></span>${h.yds?`<span><b>${h.yds}</b> yds</span>`:""}<span class="mut">HCP ${h.hcp||"–"}${recv?` <span title="handicap strokes">${"<span class=dot></span>".repeat(recv)}</span>`:""}</span><span class="sp"></span><button class="btn sm" onclick="openWind()">💨 Wind</button><span>Strokes <b>${c.score}</b></span></div>`;
   if(h.quick){out+=`<div class="done-banner">Quick score: <b>${h.quick.score}</b> (${scoreName(h.quick.score-h.par)}) · ${h.quick.putts} putts<br><button class="btn sm" style="margin-top:6px" onclick="clearQuick()">Remove quick score</button></div>`}
   else{
     out+=`<div id="shotList">`+(h.shots.length?h.shots.map((s,i)=>shotRow(s,i,h)).join(""):`<div class="mut" style="padding:6px 0">No shots yet. Pick a club below and log your tee shot.</div>`)+`</div>`;
@@ -966,6 +969,100 @@ function puttStats(all){
   return h.replace(/(<\/div><\/div>)$/,"$1")+`<div class="card"><h3 style="margin-top:0">🎯 Tendencies</h3>${tendencyCards(tend)}</div>`+t2("By break",br)+t2("By slope",sl);
 }
 
+/* ---------- WIND CHECK ----------
+   The phone has no wind sensor, so: live wind for this spot from Open-Meteo (free, no key),
+   the compass (or a manual pick) for which way you are hitting, then rule-of-thumb adjustments:
+   into the wind ≈ +1% distance per mph, helping ≈ −0.5% per mph, crosswind drift ≈ 0.6% of the
+   shot length per mph. Temperature: about 1% shorter for every 10°F below 70. */
+const HILLS_LATLON={lat:30.346,lon:-97.979};
+const REL_DIRS=[[0,"Into me"],[45,"Into, from R"],[90,"From right"],[135,"Helping, from R"],[180,"Helping"],[225,"Helping, from L"],[270,"From left"],[315,"Into, from L"]];
+const COMPASS=["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+const compassName=d=>COMPASS[Math.round(((d%360)+360)%360/22.5)%16];
+let W={open:false,loading:false,err:null,live:null,heading:null,listening:false};
+function windState(){if(!S.ui.wind)S.ui.wind={data:null,rel:null,heading:null,dist:null,useGust:false};return S.ui.wind}
+function openWind(){W.open=true;const w=windState();
+  const r=activeRound();if(r){const h=curHole(r);const rem=h.shots.length?remainingEst(h):h.yds;if(rem&&rem>20)w.dist=Math.round(rem)}
+  if(!w.dist)w.dist=150;
+  renderWind();if(!w.data||Date.now()-w.data.t>10*60*1000)fetchWind()}
+function closeWind(){W.open=false;stopCompass();document.getElementById("windModal").style.display="none";save()}
+async function fetchWind(){
+  W.loading=true;W.err=null;renderWind();
+  const get=()=>new Promise(res=>{if(!navigator.geolocation)return res(null);setTimeout(()=>res(null),9000);navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lon:p.coords.longitude}),()=>res(null),{enableHighAccuracy:false,timeout:8000,maximumAge:300000})});
+  const pos=(await get())||HILLS_LATLON;
+  try{const u=`https://api.open-meteo.com/v1/forecast?latitude=${pos.lat.toFixed(4)}&longitude=${pos.lon.toFixed(4)}&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&wind_speed_unit=mph&temperature_unit=fahrenheit`;
+    const j=await (await fetch(u)).json();const c=j.current;if(!c||c.wind_speed_10m==null)throw new Error("no data");
+    windState().data={speed:c.wind_speed_10m,gust:c.wind_gusts_10m,from:c.wind_direction_10m,temp:c.temperature_2m,t:Date.now(),here:pos!==HILLS_LATLON};
+    const w=windState();if(w.heading!=null)w.rel=relFrom(w.data.from,w.heading);
+  }catch(e){W.err="Could not get the weather ("+e.message+"). You need a connection."}
+  W.loading=false;save();renderWind();
+}
+function relFrom(from,heading){return ((from-heading)%360+360)%360}
+function windCalc(){
+  const w=windState(),d=w.data;if(!d||w.rel==null)return null;
+  const mph=w.useGust?Math.max(d.speed,d.gust||0):d.speed;const a=w.rel*Math.PI/180;
+  const head=mph*Math.cos(a);            // + into you, − helping
+  const cross=mph*Math.sin(a);           // + from the right (pushes the ball left)
+  const D=+w.dist||150;
+  const windPct=head>=0?head*1.0:head*0.5;            // % change in how far it plays
+  const tempPct=d.temp!=null?Math.max(-5,Math.min(8,(70-d.temp)*0.1)):0;
+  const plays=Math.round(D*(1+(windPct+tempPct)/100));
+  const drift=Math.round(Math.abs(cross)*0.006*D);
+  return {mph,head,cross,D,plays,windYds:Math.round(D*windPct/100),tempYds:Math.round(D*tempPct/100),drift,aim:cross>0.5?"right":cross<-0.5?"left":null};
+}
+function clubsDiff(D,plays){
+  const clubs=S.bag.filter(c=>!isPutter(c)).map(c=>({c,d:clubDist(c).avg})).filter(x=>x.d).sort((a,b)=>b.d-a.d);
+  const near=v=>clubs.length?clubs.reduce((a,b)=>Math.abs(b.d-v)<Math.abs(a.d-v)?b:a):null;
+  const base=near(D),pl=near(plays);
+  if(base&&pl&&Math.abs(base.d-D)<=25&&Math.abs(pl.d-plays)<=25&&!(base===pl&&Math.abs(plays-D)>=8)){const n=clubs.indexOf(base)-clubs.indexOf(pl);return {base:base.c.name,club:pl.c.name,avg:pl.d,n}}
+  const n=Math.round((plays-D)/11);return {n,club:null};
+}
+/* compass */
+function onOrient(e){let h=null;if(typeof e.webkitCompassHeading==="number")h=e.webkitCompassHeading;else if(e.absolute&&typeof e.alpha==="number")h=(360-e.alpha)%360;if(h==null)return;
+  const o=(screen.orientation&&screen.orientation.angle)||window.orientation||0;W.live=((h+o)%360+360)%360;const el=document.getElementById("liveHead");if(el)el.textContent=`${Math.round(W.live)}° ${compassName(W.live)}`}
+async function startCompass(){
+  try{if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function"){const p=await DeviceOrientationEvent.requestPermission();if(p!=="granted"){toast("Compass permission denied. Pick the wind direction by hand instead.");return}}}catch(e){toast("Compass not available here. Pick the wind direction by hand.");return}
+  W.listening=true;W.live=null;window.addEventListener("deviceorientationabsolute",onOrient,true);window.addEventListener("deviceorientation",onOrient,true);renderWind();
+  setTimeout(()=>{if(W.listening&&W.live==null){toast("No compass reading. On a PC, or without a compass, pick the direction by hand.");}},2500);
+}
+function stopCompass(){W.listening=false;window.removeEventListener("deviceorientationabsolute",onOrient,true);window.removeEventListener("deviceorientation",onOrient,true)}
+function lockHeading(){if(W.live==null)return;const w=windState();w.heading=W.live;if(w.data)w.rel=relFrom(w.data.from,w.heading);stopCompass();save();renderWind()}
+function setRel(v){const w=windState();w.rel=+v;w.heading=w.data?((w.data.from-w.rel)%360+360)%360:null;stopCompass();save();renderWind()}
+function windSvg(rel,mph){
+  // target is straight up; the arrow shows where the wind is blowing toward
+  const a=(rel+180)*Math.PI/180,cx=80,cy=80,L=Math.min(60,22+mph*2.2);
+  const dx=Math.sin(a)*L/2,dy=-Math.cos(a)*L/2;
+  return `<svg viewBox="0 0 160 160" style="width:150px;height:150px"><circle cx="80" cy="80" r="70" fill="#f4f9f3" stroke="#d5e0d6"/><line x1="80" y1="150" x2="80" y2="14" stroke="#9bbfa3" stroke-width="2" stroke-dasharray="5 4"/><text x="70" y="12">⛳</text><text x="62" y="158">you</text>
+  <defs><marker id="ah" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#2a5fa8"/></marker></defs>
+  <line x1="${cx-dx}" y1="${cy-dy}" x2="${cx+dx}" y2="${cy+dy}" stroke="#2a5fa8" stroke-width="5" marker-end="url(#ah)"/></svg>`;
+}
+function renderWind(){
+  const m=document.getElementById("windModal");if(!W.open){m.style.display="none";return}m.style.display="flex";
+  const w=windState(),d=w.data,c=windCalc();
+  let h=`<div class="wbox"><div class="row" style="position:sticky;top:0;background:#fff;padding-bottom:6px;z-index:1"><h2 style="margin:0">💨 Wind check</h2><span class="sp"></span><button class="btn sm" onclick="closeWind()">✕ Close</button></div>`;
+  if(W.loading)h+=`<div class="mut">Getting the wind for your location…</div>`;
+  if(W.err)h+=`<div class="focus"><p>${esc(W.err)}</p></div>`;
+  if(d){const age=Math.round((Date.now()-d.t)/60000);
+    h+=`<div class="tiles" style="margin:6px 0">${tile(Math.round(d.speed)+" mph","Wind",`from the ${compassName(d.from)}`)}${tile(Math.round(d.gust||0)+" mph","Gusts","")}${tile(d.temp!=null?Math.round(d.temp)+"°F":"–","Temp","")}</div>
+    <div class="legend">${d.here?"At your GPS location":"Near The Hills (location unavailable)"} · updated ${age<1?"just now":age+" min ago"} · <a href="#" onclick="fetchWind();return false">refresh</a>. Weather-station wind at 10 m height, which is about where the ball flies. Trees and hills can change it on the hole, so watch the treetops and the flag too.</div>`;
+    h+=`<h3>Which way are you hitting?</h3>`;
+    h+=`<div class="row"><button class="btn sm ${W.listening?"pri":""}" onclick="${W.listening?"lockHeading()":"startCompass()"}">${W.listening?"✔ Lock target line":"🧭 Use compass"}</button>${W.listening?`<span>Point the top of the phone at your target: <b id="liveHead">…</b></span>`:w.heading!=null?`<span class="mut">Target line ${Math.round(w.heading)}° ${compassName(w.heading)}</span>`:""}</div>`;
+    h+=`<div class="mut" style="margin:8px 0 4px">or pick where the wind is coming from:</div><div class="chips">`+REL_DIRS.map(([v,l])=>`<span class="chip ${w.rel!=null&&Math.round(w.rel/45)%8===v/45?"on":""}" onclick="setRel(${v})">${l}</span>`).join("")+`</div>`;
+    h+=`<div class="row" style="margin-top:10px"><div><label class="f">Shot distance (yards)</label><input type="number" inputmode="numeric" value="${w.dist||""}" onchange="windState().dist=+this.value;save();renderWind()"></div><label class="row" style="gap:6px;font-size:14px;margin-top:22px"><input type="checkbox" style="width:20px;height:20px" ${w.useGust?"checked":""} onchange="windState().useGust=this.checked;save();renderWind()"> Plan for the gusts</label></div>`;
+    if(c){const cd=clubsDiff(c.D,c.plays);const into=c.head>0.5,help=c.head<-0.5;
+      const clubTxt=cd.club?(cd.n===0?`Same club: <b>${esc(cd.club)}</b>`:`<b>${esc(cd.club)}</b> (${cd.n>0?cd.n+" more club"+(cd.n>1?"s":""):-cd.n+" less club"+(cd.n<-1?"s":"")} than your ${esc(cd.base)}, avg ${cd.avg} yds)`):(cd.n===0?"Same club":cd.n>0?`About <b>${cd.n} more club${cd.n>1?"s":""}</b>`:`About <b>${-cd.n} less club${cd.n<-1?"s":""}</b>`);
+      h+=`<div class="card" style="margin-top:10px;background:var(--soft)"><div class="row" style="align-items:center"><div>${windSvg(w.rel,c.mph)}</div><div class="sp">
+        <div style="font-size:13px" class="mut">${Math.round(Math.abs(c.head))} mph ${into?"into you":help?"helping":"no head/tail"} · ${Math.round(Math.abs(c.cross))} mph ${c.cross>0.5?"from the right":c.cross<-0.5?"from the left":"cross"}</div>
+        <div style="font-size:24px;font-weight:800;margin:4px 0">Plays like ${c.plays} yds</div>
+        <div>${clubTxt}</div>
+        ${c.drift>=2&&c.aim?`<div style="margin-top:4px">Aim about <b>${c.drift} yds ${c.aim}</b> of the target</div>`:""}
+        <div class="legend" style="margin-top:6px">Wind ${c.windYds>=0?"+":""}${c.windYds} yds${c.tempYds?` · temperature ${c.tempYds>=0?"+":""}${c.tempYds} yds`:""}${w.useGust?" · using gusts":""}</div></div></div>
+        ${Math.abs(c.head)>=10?`<div class="tip" style="margin-top:6px">💡 ${into?"Into the wind, swing smooth and take more club: hitting harder adds spin and the ball balloons. \u201cWhen it is breezy, swing easy.\u201d":"Downwind the ball flies farther but stops less, so play to the front of the green."}</div>`:""}
+        ${Math.abs(c.cross)>=10?`<div class="tip" style="margin-top:4px">💡 Strong crosswind: a shot that curves into the wind holds its line; one that curves with it will run a long way.</div>`:""}</div>`;
+    } else h+=`<div class="mut" style="margin-top:10px">Use the compass or pick a direction to see the adjustment.</div>`;
+    h+=`<div class="legend" style="margin-top:8px">Rules of thumb: into the wind ≈ +1% per mph (10 mph on a 150-yd shot plays ~165, about one club); helping ≈ −0.5% per mph; crosswind moves a 150-yd shot ~1 yd per mph. Club suggestions use your bag averages.</div>`;
+  }
+  m.innerHTML=h+`</div>`;
+}
 /* ---------- boot ---------- */
 applyHand();
 render();
