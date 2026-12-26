@@ -124,16 +124,17 @@ svg text{font-size:10px;fill:var(--mut)}
 <body>
 <div id="satProbe" style="position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-top,0px)"></div>
 <div id="stickyHeader">
-  <div class="titlerow"><h1>⛳ Fairway Ledger</h1><span class="sp"></span><button id="gChip" class="updbtn gchip" onclick="toggleGolferMenu()"></button><span class="build" id="buildStamp"></span><button id="updBtn" class="updbtn" onclick="checkUpdate(true)" title="Update app">🔄 Update</button></div>
+  <div class="titlerow"><h1>⛳ Fairway Ledger</h1><span class="sp"></span><button id="gChip" class="updbtn gchip" onclick="toggleGolferMenu()"></button><span class="build" id="buildStamp"></span><button class="updbtn" onclick="openInvite()" title="Invite a friend" style="margin-right:6px">📤</button><button id="updBtn" class="updbtn" onclick="checkUpdate(true)" title="Update app">🔄</button></div>
   <div class="tabs" id="tabs"></div>
 </div>
 <div id="appScroll"><div class="wrap" id="page"></div></div>
 <div id="gMenu" class="gmenu" style="display:none"></div>
 <div id="windModal" class="wmodal" style="display:none"></div>
+<div id="inviteModal" class="wmodal" style="display:none;align-items:flex-end" onclick="if(event.target===this)closeInvite()"></div>
 <div id="toastHost"></div>
 <input type="file" id="importFile" accept=".json" style="display:none">
 <script>
-const BUILD = "v12 · 2026-12-21";
+const BUILD = "v13 · 2026-12-26";
 const KEY = "fairwayLedger.v1";
 const HOME_COURSES = /*COURSES*/[];
 
@@ -765,7 +766,7 @@ function renderBag(){
       return `<tr><td class="l"><b>${esc(c.name)}</b></td><td>${p?"":`<input type="number" inputmode="numeric" value="${c.prior||""}" placeholder="yds" style="width:72px;padding:6px" onchange="setPrior('${c.id}',this.value)">`}</td><td>${p?"":d.avg?`<b>${d.avg}</b><div class="legend">${d.src}</div>`:"–"}</td><td>${d.n?d.lo+"–"+d.hi:""}</td><td>${p?"":d.n+(d.nRange?`<div class="legend">${d.nRange} range</div>`:"")}</td><td><button class="x" onclick="removeClub('${c.id}')">✕</button></td></tr>`}).join("")+`</table></div>`;
   } else h+=`<div class="card empty">Your bag is empty. Tap the clubs you carry above.</div>`;
   h+=`<div class="card"><h3 style="margin-top:0">Data</h3><div class="mut">Everything is saved on this device only. Back up now and then.</div><div class="row" style="margin-top:8px"><button class="btn sm" onclick="exportData()">⬇ Export backup</button><button class="btn sm" onclick="document.getElementById('importFile').click()">⬆ Import backup</button></div>
-  <div class="row" style="margin-top:8px"><button class="btn sm" onclick="checkUpdate(true)">🔄 Update app</button><button class="btn sm danger" onclick="wipeAll()">Erase this golfer’s data</button></div><div class="legend" style="margin-top:4px">Build ${BUILD}</div>
+  <div class="row" style="margin-top:8px"><button class="btn sm" onclick="checkUpdate(true)">🔄 Update app</button><button class="btn sm" onclick="openInvite()">📤 Invite a friend</button><button class="btn sm danger" onclick="wipeAll()">Erase this golfer’s data</button></div><div class="legend" style="margin-top:4px">Build ${BUILD}</div>
   <div class="legend" style="margin-top:8px">Home course cards: ${esc(HOME_COURSES[0]?HOME_COURSES[0].source:"")}. Course search: OpenGolfAPI (© OpenStreetMap contributors, ODbL).</div></div>`;
   return h;
 }
@@ -1114,6 +1115,32 @@ function renderWind(){
   }
   m.innerHTML=h+`</div>`;
 }
+/* ---------- invite a friend ----------
+   Always share the public URL (never location.href: the PC copy runs from file://). */
+const APP_URL="https://malaughery41172.github.io/fairway-ledger/";
+function inviteText(){const me=curG();return `${me&&me.name?me.name+" invited you to":"Try"} Fairway Ledger, a free golf app for shot-by-shot stats, club distances, practice tracking and an unofficial handicap. It works on the course without signal.
+
+${APP_URL}
+
+To install it:
+iPhone: open the link in Safari, tap Share (square with arrow), then Add to Home Screen.
+Android: open the link in Chrome, tap the 3-dot menu, then Add to Home screen (or Install app).
+
+Your rounds stay private on your own phone.`}
+function openInvite(){const m=document.getElementById("inviteModal");const ios=/iPhone|iPad|iPod/.test(navigator.userAgent);const body=encodeURIComponent(inviteText());
+  m.innerHTML=`<div class="wbox" style="border-radius:16px 16px 0 0;max-width:560px"><div class="row"><h2 style="margin:0">📤 Invite a friend</h2><span class="sp"></span><button class="btn sm" onclick="closeInvite()">✕</button></div>
+  <div class="mut" style="margin:6px 0 10px">Sends the download link plus install steps for iPhone and Android.</div>
+  <div style="display:grid;gap:8px">
+   <a class="btn pri big" style="text-align:center;text-decoration:none" href="sms:${ios?"&":"?"}body=${body}">💬 Text the link</a>
+   <a class="btn big" style="text-align:center;text-decoration:none" href="mailto:?subject=${encodeURIComponent("Try Fairway Ledger for golf")}&body=${body}">✉️ Email</a>
+   <button class="btn big" onclick="copyInvite()">📋 Copy link</button>
+   ${navigator.share?`<button class="btn big" onclick="shareInvite()">📤 More (WhatsApp, Messenger…)</button>`:""}
+  </div>
+  <div class="legend" style="margin-top:10px">${esc(APP_URL)}</div></div>`;
+  m.style.display="flex"}
+function closeInvite(){document.getElementById("inviteModal").style.display="none"}
+async function shareInvite(){try{await navigator.share({title:"Fairway Ledger",text:inviteText().replace(APP_URL,"").trim(),url:APP_URL})}catch(e){}}
+async function copyInvite(){const t=inviteText();try{await navigator.clipboard.writeText(t);toast("Invite copied. Paste it into any message.")}catch(e){const ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");toast("Invite copied")}catch(_){toast(APP_URL)}ta.remove()}}
 /* ---------- iPhone status bar ----------
    Installed home-screen apps can be drawn under the clock/battery even with status-bar-style
    "default", and some iOS versions then report env(safe-area-inset-top) = 0. Detect that case
