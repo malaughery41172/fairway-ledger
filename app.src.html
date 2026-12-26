@@ -136,7 +136,7 @@ svg text{font-size:10px;fill:var(--mut)}
 <div id="toastHost"></div>
 <input type="file" id="importFile" accept=".json" style="display:none">
 <script>
-const BUILD = "v15 · 2026-12-26";
+const BUILD = "v16 · 2026-12-26";
 const KEY = "fairwayLedger.v1";
 const HOME_COURSES = /*COURSES*/[];
 
@@ -266,10 +266,10 @@ function isGood(s){
 }
 const pad=(x,n)=>String(x||0).padStart(n||15,"0");
 function clubShots(clubId,withRange){
-  const out=[];
-  S.rounds.forEach(r=>{const k=r.date+pad(r.created);(r.holes||[]).forEach((h,hi)=>(h.shots||[]).forEach((s,si)=>{if(s.club===clubId)out.push({s,k:k+pad(hi*30+si,4),src:"course"})}))});
-  if(withRange!==false&&S.settings.rangeInAvg!==false)(S.practice||[]).filter(p=>p.type==="range").forEach(p=>p.shots.forEach((s,i)=>{if(s.club===clubId)out.push({s,k:p.date+pad(s.t||p.created),src:"range"})}));
-  (S.practice||[]).filter(p=>p.type==="scramble").forEach(p=>p.shots.forEach(s=>{if(s.club===clubId&&s.cat==="range")out.push({s,k:p.date+pad(s.t||p.created),src:"course"})}));
+  const out=[];const cl=clubById(clubId);const since=cl&&cl.resetAt||0;   // "start fresh": ignore shots before the reset
+  S.rounds.forEach(r=>{const t=r.created||Date.parse(r.date)||0;if(t<since)return;const k=r.date+pad(r.created);(r.holes||[]).forEach((h,hi)=>(h.shots||[]).forEach((s,si)=>{if(s.club===clubId)out.push({s,k:k+pad(hi*30+si,4),src:"course"})}))});
+  if(withRange!==false&&S.settings.rangeInAvg!==false)(S.practice||[]).filter(p=>p.type==="range").forEach(p=>p.shots.forEach((s,i)=>{if(s.club===clubId&&(s.t||p.created)>=since)out.push({s,k:p.date+pad(s.t||p.created),src:"range"})}));
+  (S.practice||[]).filter(p=>p.type==="scramble").forEach(p=>p.shots.forEach(s=>{if(s.club===clubId&&s.cat==="range"&&(s.t||p.created)>=since)out.push({s,k:p.date+pad(s.t||p.created),src:"course"})}));
   out.sort((a,b)=>a.k.localeCompare(b.k));
   return out;
 }
@@ -784,7 +784,7 @@ function renderBag(){
     <div class="row" style="margin-bottom:8px;font-size:14px"><label class="row" style="gap:6px"><input type="checkbox" style="width:20px;height:20px" ${S.settings.rangeInAvg!==false?"checked":""} onchange="S.settings.rangeInAvg=this.checked;save();render()"> Use range shots</label>
     <span class="mut">Range balls fly short, add</span><select style="width:auto;padding:5px" onchange="S.settings.rangeAdj=+this.value;save();render()">${[0,3,5,8,10].map(v=>`<option value="${v}" ${(+S.settings.rangeAdj||0)===v?"selected":""}>${v}%</option>`).join("")}</select></div>`;
     h+=`<table><tr><th class="l">Club</th><th>Your estimate</th><th>Average</th><th>Spread</th><th>Shots</th><th></th></tr>`+S.bag.map(c=>{const d=clubDist(c);const p=isPutter(c);
-      return `<tr><td class="l"><b>${esc(c.name)}</b></td><td>${p?"":`<input type="number" inputmode="numeric" value="${c.prior||""}" placeholder="yds" style="width:72px;padding:6px" onchange="setPrior('${c.id}',this.value)">`}</td><td>${p?"":d.avg?`<b>${d.avg}</b><div class="legend">${d.src}</div>`:"–"}</td><td>${d.n?d.lo+"–"+d.hi:""}</td><td>${p?"":d.n+(d.nRange?`<div class="legend">${d.nRange} range</div>`:"")}</td><td><button class="x" onclick="removeClub('${c.id}')">✕</button></td></tr>`}).join("")+`</table></div>`;
+      return `<tr><td class="l"><b>${esc(c.name)}</b></td><td>${p?"":`<input type="number" inputmode="numeric" value="${c.prior||""}" placeholder="yds" style="width:72px;padding:6px" onchange="setPrior('${c.id}',this.value)">`}</td><td>${p?"":d.avg?`<b>${d.avg}</b><div class="legend">${d.src}</div>`:"–"}${!p&&c.resetAt?`<div class="legend" style="color:var(--acc)">since ${new Date(c.resetAt).toLocaleDateString(undefined,{month:"short",day:"numeric"})}</div>`:""}</td><td>${d.n?d.lo+"–"+d.hi:""}</td><td>${p?"":d.n+(d.nRange?`<div class="legend">${d.nRange} range</div>`:"")}</td><td style="white-space:nowrap">${p?"":`<button class="x" title="Start fresh with this club" onclick="resetClub('${c.id}')">↺</button>`}<button class="x" onclick="removeClub('${c.id}')">✕</button></td></tr>`}).join("")+`</table><div class="legend" style="margin-top:6px">↺ = start fresh with a club (new club or swing change): its average and practice stats then use only shots from that moment on. Your rounds and scores are not changed.</div></div>`;
   } else h+=`<div class="card empty">Your bag is empty. Tap the clubs you carry above.</div>`;
   h+=`<div class="card"><h3 style="margin-top:0">Data</h3><div class="mut">Everything is saved on this device only. Back up now and then.</div><div class="row" style="margin-top:8px"><button class="btn sm" onclick="exportData()">⬇ Export backup</button><button class="btn sm" onclick="document.getElementById('importFile').click()">⬆ Import backup</button></div>
   <div class="row" style="margin-top:8px"><button class="btn sm" onclick="checkUpdate(true)">🔄 Update app</button><button class="btn sm" onclick="openInvite()">📤 Invite a friend</button><button class="btn sm danger" onclick="wipeAll()">Erase this golfer’s data</button></div><div class="legend" style="margin-top:4px">Build ${BUILD}</div>
@@ -794,6 +794,9 @@ function renderBag(){
 function toggleClub(n){const i=S.bag.findIndex(c=>c.name===n);if(i>=0){const [c]=S.bag.splice(i,1);save();render();toast(n+" removed",()=>{S.bag.splice(i,0,c);save();render()});return}S.bag.push({id:uid("c"),name:n,prior:null});sortBag();save();render()}
 function addCustomClub(){const el=document.getElementById("customClub");const n=el.value.trim();if(!n)return;if(S.bag.some(c=>c.name.toLowerCase()===n.toLowerCase())){toast("Already in your bag");return}S.bag.push({id:uid("c"),name:n,prior:null});sortBag();save();render()}
 function removeClub(id){const i=S.bag.findIndex(c=>c.id===id);const [c]=S.bag.splice(i,1);save();render();toast(c.name+" removed (its shot history is kept)",()=>{S.bag.splice(i,0,c);save();render()})}
+function resetClub(id){const c=clubById(id);if(!c)return;const n=clubDist(c).n;
+  if(!confirm(`Start fresh with your ${c.name}?\n\nIts average distance and practice stats will only use shots you hit from now on${n?` (the ${n} shot${n===1?"":"s"} it uses now will be set aside)`:""}. Rounds, scores and handicap are not changed. You can undo right after.`))return;
+  const prev=c.resetAt||null;c.resetAt=Date.now();save();render();toast(`${c.name} reset. Its average starts fresh.`,()=>{c.resetAt=prev;save();render()})}
 function setPrior(id,v){const c=clubById(id);c.prior=v?+v:null;save();render()}
 function exportData(){syncGolfer();const b=new Blob([JSON.stringify(S,null,1)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="fairway-ledger-backup-"+todayStr()+".json";a.click()}
 document.getElementById("importFile").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d0=JSON.parse(rd.result);if(d0.golfers&&d0.golfers.length){let added=0;d0.golfers.forEach(g=>{if(g.id!==S.gid&&!S.golfers.some(x=>x.id===g.id)){S.golfers.push(g);added++}});
@@ -951,7 +954,7 @@ function pShotsInScope(type){
   const v=S.ui.pview,sc=S.ui.pscope||"100";
   const src=S.ui.psrc||"all";
   if(sc==="session"&&v.sid){const p=S.practice.find(x=>x.id===v.sid);return p?p.shots.filter(s=>p.type!=="scramble"||s.cat===type):[]}
-  const all=[];S.practice.forEach(p=>{const scr=p.type==="scramble";if(!(p.type===type&&src!=="course")&&!(scr&&src!=="practice"))return;p.shots.forEach(s=>{if(scr&&s.cat!==type)return;all.push(Object.assign({_d:p.date},s))})});
+  const all=[];S.practice.forEach(p=>{const scr=p.type==="scramble";if(!(p.type===type&&src!=="course")&&!(scr&&src!=="practice"))return;p.shots.forEach(s=>{if(scr&&s.cat!==type)return;const cl=s.club&&clubById(s.club);if(cl&&cl.resetAt&&(s.t||p.created)<cl.resetAt)return;all.push(Object.assign({_d:p.date},s))})});
   all.sort((a,b)=>(a.t||0)-(b.t||0));
   return all; // windowing is applied per club (range/chip) or overall (putt) by the caller
 }
@@ -999,7 +1002,7 @@ function rangeStats(all){
       if(mis/N>=0.25){const worst=Object.entries(qual).filter(([q])=>BADQ[q]).sort((a,b)=>b[1]-a[1])[0][0];tend.push({w:mis/N,t:`${n}: ${pct(mis,N)}% mishits (mostly ${lbl(QUALS,worst).toLowerCase()})`,p:`${mis} of ${N} balls were not struck well.`,tip:STRIKE_TIPS[worst]})}
       if(ds.length>=5&&sd>Math.max(8,mean(ds)*0.08))tend.push({w:sd/mean(ds),t:`${n}: distance varies ±${Math.round(sd)} yds`,p:`Middle 80% of your full swings: ${Math.round(quant(ds,.1))}–${Math.round(quant(ds,.9))} yds. Inconsistent distance is almost always inconsistent contact.`,tip:"Make 3/4 swings at the same tempo and focus on centered contact (foot powder on the face). Distance consistency follows."});
     }
-    const sum=`${esc(n)} · ${N} balls${avgG?` · <b>${avgG}</b> yds`:""}${ds.length>=3?` · ±${Math.round(sd)}`:""}`;
+    const sum=`${esc(n)} · ${N} ball${N===1?"":"s"}${avgG?` · <b>${avgG}</b> yds`:""}${ds.length>=3?` · ±${Math.round(sd)}`:""}`;
     return `<details ${ci===0?"open":""} class="card" style="padding:10px"><summary>${sum}</summary>
       <div class="tiles" style="margin-top:8px">${tile(avgG??"–","Good-swing avg","yds")}${tile(ds.length?Math.round(quant(ds,.5)):"–","Median carry","all full swings")}${tile(ds.length>=3?"±"+Math.round(sd):"–","Distance spread","std dev")}${tile(ds.length>=3?Math.round(quant(ds,.1))+"–"+Math.round(quant(ds,.9)):"–","Middle 80%","yds")}${tile((mo>0?"R ":mo<0?"L ":"")+Math.abs(Math.round(mo)),"Avg off line","yds")}${tile("±"+Math.round(so),"Side spread","yds")}${tile(pct(shape.straight||0,N)+"%","Straight","")}${tile(pct(mis,N)+"%","Mishits","")}${tile(pct(sh.filter(s=>OK_SHAPE[s.shape]).length,N)+"%","Playable flight","straight/fade/draw")}</div>
       <h3>Dispersion</h3>${scatterSvg(sh.filter(s=>s.dist>0).map((s,i)=>({d:s.dist,o:+s.off||0,bad:!!BADQ[s.quality],j:(i%3)-1})))}
